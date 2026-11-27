@@ -127,7 +127,7 @@ try {
 
     $nombres = trim($datos["nombres"] ?? "");
     $apellidos = trim($datos["apellidos"] ?? "");
-    $tipoVisitante = trim($datos["tipo_visitante"] ?? "");
+$tipoVisitante = trim($datos["tipoVisitante"] ?? "");
     $celular = trim($datos["celular"] ?? "");
     $correo = trim($datos["correo"] ?? "");
     $departamento = trim($datos["departamento"] ?? "");
