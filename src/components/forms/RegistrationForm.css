@@ -1,13 +1,25 @@
 
-/* =====================================================
-   OPEN DAY 2026 - FORMULARIO DE INSCRIPCIÓN
-   RegistrationForm.css
-===================================================== */
+/* ==========================================================
+   OPEN DAY VALLE GRANDE 2026
+   REGISTRATION FORM — DISEÑO DEFINITIVO
+========================================================== */
 
 .registration-section {
+    --od-primary: #174d91;
+    --od-primary-dark: #103969;
+    --od-primary-soft: #edf4fc;
+    --od-text: #263b53;
+    --od-muted: #7b8ba0;
+    --od-border: #e5ebf2;
+    --od-danger: #d64545;
+    --od-success: #218653;
+
     width: 100%;
-    padding: 70px 24px;
-    background: #f2f6fc;
+    padding: 76px 24px;
+    background:
+        radial-gradient(circle at 8% 12%, rgba(218, 233, 250, .55), transparent 30%),
+        #f5f8fc;
+    color: var(--od-text);
     font-family: inherit;
     box-sizing: border-box;
 }
@@ -18,170 +30,340 @@
     box-sizing: border-box;
 }
 
-/* =====================================================
-   CONTENEDOR PRINCIPAL
-===================================================== */
+/* ==========================================================
+   1. DISTRIBUCIÓN PRINCIPAL
+========================================================== */
 
 .registration-layout {
-    width: 100%;
-    max-width: 1180px;
-    margin: 0 auto;
     display: grid;
-    grid-template-columns: 0.85fr 1.15fr;
-    align-items: stretch;
-    gap: 42px;
-}
-
-/* =====================================================
-   PANEL INFORMATIVO
-===================================================== */
-
-.registration-info {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-}
-
-.registration-poster {
+    grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+    align-items: start;
+    gap: 34px;
     width: 100%;
-    overflow: hidden;
-    border-radius: 24px;
-    background: #ffffff;
-    box-shadow: 0 12px 35px rgba(28, 66, 120, 0.09);
+    max-width: 1280px;
+    margin: 0 auto;
 }
 
-.registration-poster img {
+/* ==========================================================
+   2. AFICHE — SIN RECORTES
+========================================================== */
+
+.registration-visual {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    align-self: start;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    overflow: visible;
+    border-radius: 22px;
+    background: transparent;
+    box-shadow: 0 18px 45px rgba(25, 55, 91, .10);
+}
+
+/* Se conserva la proporción vertical original del póster */
+.registration-visual-image {
+    position: relative;
     display: block;
     width: 100%;
     height: auto;
-    object-fit: cover;
-}
-
-.registration-info-content {
-    padding: 30px;
-    border: 1px solid #e2eaf5;
+    max-width: 100%;
+    max-height: none;
+    object-fit: contain !important;
+    object-position: center top;
     border-radius: 22px;
-    background: #ffffff;
 }
 
-.registration-info-content h2 {
-    margin: 0 0 12px;
-    color: #17345f;
-    font-size: 25px;
+/* Capa opcional para el contenido superpuesto */
+.registration-visual-shade {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    pointer-events: none;
+}
+
+/* Texto superpuesto, si se utiliza */
+.registration-visual-content {
+    position: absolute;
+    z-index: 2;
+    inset: auto 0 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 30px;
+    color: #fff;
+}
+
+.registration-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 17px;
+    padding: 9px 13px;
+    border: 1px solid rgba(255,255,255,.32);
+    border-radius: 30px;
+    background: rgba(255,255,255,.16);
+    color: #fff;
+    font-size: 10px;
     font-weight: 800;
-    line-height: 1.3;
+    letter-spacing: 1.3px;
+    backdrop-filter: blur(8px);
 }
 
-.registration-info-content p {
+.registration-visual-content h2 {
+    margin: 0 0 12px;
+    color: #fff;
+    font-size: clamp(29px, 3vw, 39px);
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -1px;
+}
+
+.registration-visual-content p {
+    max-width: 370px;
     margin: 0;
-    color: #64748b;
-    font-size: 15px;
-    line-height: 1.7;
+    color: rgba(255,255,255,.9);
+    font-size: 13px;
+    line-height: 1.75;
 }
 
-/* =====================================================
-   TARJETAS DE INFORMACIÓN
-===================================================== */
-
-.registration-details {
-    display: grid;
-    gap: 12px;
-}
-
-.registration-detail {
+.registration-visual-footer {
     display: flex;
     align-items: center;
-    gap: 15px;
-    padding: 17px 19px;
-    border: 1px solid #e5edf7;
-    border-radius: 16px;
-    background: #ffffff;
+    gap: 11px;
+    width: 100%;
+    margin-top: 25px;
+    padding-top: 17px;
+    border-top: 1px solid rgba(255,255,255,.27);
 }
 
-.registration-detail-icon {
+.registration-visual-footer span {
+    width: 28px;
+    height: 3px;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.registration-visual-footer small {
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 2.5px;
+}
+
+/* ==========================================================
+   3. TARJETA DEL FORMULARIO
+========================================================== */
+
+.registration-content {
     display: flex;
-    flex-shrink: 0;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 650px;
+    align-self: start;
+    padding: 36px 38px;
+    border: 1px solid rgba(225, 233, 243, .9);
+    border-radius: 22px;
+    background: #fff;
+    box-shadow:
+        0 18px 50px rgba(24, 53, 88, .055),
+        0 2px 8px rgba(24, 53, 88, .025);
+}
+
+/* ==========================================================
+   4. ENCABEZADO
+========================================================== */
+
+.registration-header {
+    margin-bottom: 26px;
+}
+
+.registration-kicker {
+    display: inline-block;
+    margin-bottom: 11px;
+    color: var(--od-primary);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.7px;
+    text-transform: uppercase;
+}
+
+.registration-header h2 {
+    margin: 0 0 10px;
+    color: var(--od-primary-dark);
+    font-size: clamp(25px, 2.4vw, 31px);
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -.8px;
+}
+
+.registration-header p {
+    margin: 0;
+    color: var(--od-muted);
+    font-size: 13px;
+    line-height: 1.75;
+}
+
+/* ==========================================================
+   5. INDICADOR DE PROGRESO
+========================================================== */
+
+.registration-progress {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 30px;
+    padding: 15px 16px;
+    border: 1px solid #edf1f6;
+    border-radius: 13px;
+    background: #f9fbfe;
+}
+
+.registration-progress-step {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    gap: 9px;
+    opacity: .5;
+    transition: opacity .25s ease;
+}
+
+.registration-progress-step.active {
+    opacity: 1;
+}
+
+.registration-progress-number {
+    display: flex;
     align-items: center;
     justify-content: center;
-    width: 43px;
-    height: 43px;
-    border-radius: 13px;
-    background: #eaf2ff;
-    color: #2563eb;
-}
-
-.registration-detail-content {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.registration-detail-content span {
-    color: #8492a6;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.registration-detail-content strong {
-    color: #243b5b;
-    font-size: 14px;
-    font-weight: 700;
-}
-
-/* =====================================================
-   FORMULARIO
-===================================================== */
-
-.registration-form-container {
-    padding: 38px;
-    border: 1px solid #e5edf7;
-    border-radius: 24px;
-    background: #ffffff;
-    box-shadow: 0 15px 45px rgba(28, 66, 120, 0.07);
-}
-
-.registration-form-header {
-    margin-bottom: 30px;
-}
-
-.registration-form-header span {
-    display: inline-block;
-    margin-bottom: 10px;
-    padding: 7px 12px;
-    border-radius: 30px;
-    background: #eaf2ff;
-    color: #2563eb;
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    border: 1px solid #dce5ef;
+    border-radius: 50%;
+    background: #fff;
+    color: #8190a3;
     font-size: 11px;
     font-weight: 800;
-    letter-spacing: 1px;
+    transition: all .25s ease;
 }
 
-.registration-form-header h2 {
-    margin: 0 0 9px;
-    color: #17345f;
-    font-size: 28px;
-    font-weight: 800;
-    line-height: 1.25;
+.registration-progress-step.active .registration-progress-number {
+    border-color: var(--od-primary);
+    background: var(--od-primary);
+    color: #fff;
+    box-shadow: 0 4px 10px rgba(23, 77, 145, .18);
 }
 
-.registration-form-header p {
-    margin: 0;
-    color: #7b8798;
-    font-size: 14px;
-    line-height: 1.6;
-}
-
-/* =====================================================
-   DISTRIBUCIÓN DE CAMPOS
-===================================================== */
-
-.registration-form {
+.registration-progress-step div {
     display: flex;
     flex-direction: column;
-    gap: 21px;
+    min-width: 0;
+    gap: 3px;
 }
 
-.registration-fields {
+.registration-progress-step strong {
+    color: #344a63;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.registration-progress-step small {
+    color: #8996a6;
+    font-size: 9px;
+    white-space: nowrap;
+}
+
+.registration-progress-line {
+    flex: 0 0 30px;
+    height: 2px;
+    overflow: hidden;
+    border-radius: 5px;
+    background: #dfe6ef;
+}
+
+.registration-progress-line span {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--od-primary);
+    transition: width .3s ease;
+}
+
+.registration-progress-line span.completed {
+    width: 100%;
+}
+
+/* ==========================================================
+   6. CONTENIDO DE LOS PASOS
+========================================================== */
+
+.registration-step-content {
+    width: 100%;
+    animation: registration-appear .3s ease both;
+}
+
+@keyframes registration-appear {
+    from {
+        opacity: 0;
+        transform: translateY(7px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ==========================================================
+   7. TÍTULOS INTERNOS
+========================================================== */
+
+.registration-section-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 22px;
+}
+
+.registration-section-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--od-primary-soft);
+    color: var(--od-primary);
+}
+
+.registration-section-title h3 {
+    margin: 0;
+    color: #29415c;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.registration-section-title p {
+    margin: 4px 0 0;
+    color: var(--od-muted);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+/* ==========================================================
+   8. CUADRÍCULA Y CAMPOS
+========================================================== */
+
+.registration-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 19px 16px;
@@ -194,309 +376,506 @@
     gap: 8px;
 }
 
-.registration-field.full-width {
+.registration-full {
     grid-column: 1 / -1;
 }
 
 .registration-field label {
-    color: #344763;
-    font-size: 13px;
+    color: #354a63;
+    font-size: 12px;
     font-weight: 700;
+    line-height: 1.5;
 }
 
 .registration-field label span {
-    color: #e05252;
+    color: #98a3b1;
+    font-size: 11px;
+    font-weight: 400;
 }
 
-.registration-field input,
-.registration-field select,
-.registration-field textarea {
+/* ==========================================================
+   9. INPUTS Y SELECTS
+========================================================== */
+
+.registration-control {
+    display: block;
     width: 100%;
-    min-height: 49px;
+    height: 48px;
+    min-width: 0;
     padding: 0 14px;
-    border: 1px solid #dce5f0;
-    border-radius: 11px;
+    border: 1px solid var(--od-border);
+    border-radius: 10px;
     outline: none;
-    background: #fbfdff;
-    color: #263b56;
+    background: #fafbfd;
+    color: #2b4059;
     font-family: inherit;
-    font-size: 14px;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease,
-        background 0.2s ease;
+    font-size: 12px;
+    font-weight: 500;
+    transition: border-color .2s ease,
+                box-shadow .2s ease,
+                background .2s ease;
 }
 
-.registration-field textarea {
-    min-height: 110px;
-    padding: 13px 14px;
-    resize: vertical;
+.registration-control::placeholder {
+    color: #a1adbb;
+    opacity: 1;
 }
 
-.registration-field input::placeholder,
-.registration-field textarea::placeholder {
-    color: #a5b0bf;
+.registration-control:hover {
+    border-color: #b8cbe0;
 }
 
-.registration-field input:hover,
-.registration-field select:hover,
-.registration-field textarea:hover {
-    border-color: #a9c5ed;
+.registration-control:focus {
+    border-color: #5488bf;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(23,77,145,.09);
 }
 
-.registration-field input:focus,
-.registration-field select:focus,
-.registration-field textarea:focus {
-    border-color: #3678dc;
-    background: #ffffff;
-    box-shadow: 0 0 0 3px rgba(54, 120, 220, 0.11);
-}
-
-.registration-field select {
-    cursor: pointer;
-}
-
-.registration-field select:disabled,
-.registration-field input:disabled {
+.registration-control:disabled {
+    background: #f0f3f7;
+    color: #9ba6b3;
     cursor: not-allowed;
-    background: #f1f4f8;
-    color: #9ba7b5;
 }
 
-.registration-field small {
-    color: #8794a6;
+.registration-control.invalid {
+    border-color: var(--od-danger);
+    background: #fffafa;
+}
+
+.registration-control.invalid:focus {
+    box-shadow: 0 0 0 3px rgba(214,69,69,.09);
+}
+
+.registration-control option {
+    background: #fff;
+    color: #2b4059;
+}
+
+/* ==========================================================
+   10. VALIDACIONES
+========================================================== */
+
+.field-error {
+    display: block;
+    margin-top: -2px;
+    color: var(--od-danger);
     font-size: 11px;
     line-height: 1.5;
 }
 
-/* =====================================================
-   MENSAJES DE VALIDACIÓN
-===================================================== */
+/* ==========================================================
+   11. INFORMACIÓN ACADÉMICA
+========================================================== */
 
-.registration-field.error input,
-.registration-field.error select,
-.registration-field.error textarea {
-    border-color: #e45b5b;
-    background: #fffafa;
+.registration-academic {
+    margin-top: 28px;
+    padding-top: 23px;
+    border-top: 1px solid #edf1f6;
 }
 
-.registration-error {
-    color: #dc4545;
-    font-size: 12px;
-    line-height: 1.4;
-}
+/* ==========================================================
+   12. INFORMACIÓN DEL EVENTO
+========================================================== */
 
-/* =====================================================
-   SEPARADORES Y SECCIONES
-===================================================== */
-
-.registration-subtitle {
+.registration-visit-info {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin: 7px 0 0;
-    color: #24446e;
-    font-size: 14px;
+    gap: 13px;
+    margin-top: 27px;
+    padding: 16px;
+    border: 1px solid #dce9f8;
+    border-radius: 12px;
+    background: linear-gradient(120deg, #f4f8fd, #f8fbff);
+    color: var(--od-primary);
+}
+
+.registration-visit-info svg {
+    flex-shrink: 0;
+}
+
+.registration-visit-info div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.registration-visit-info strong {
+    color: #294b72;
+    font-size: 12px;
     font-weight: 800;
 }
 
-.registration-subtitle::after {
-    content: "";
-    flex: 1;
-    height: 1px;
-    background: #e8eef6;
+.registration-visit-info span {
+    color: #71849a;
+    font-size: 11px;
+    line-height: 1.5;
 }
 
-/* =====================================================
-   CHECKBOX Y CONSENTIMIENTO
-===================================================== */
+/* ==========================================================
+   13. ERROR DE UBIGEO
+========================================================== */
 
-.registration-terms {
+.registration-ubigeo-error {
     display: flex;
     align-items: flex-start;
-    gap: 11px;
-    padding: 15px;
-    border-radius: 12px;
-    background: #f6f9fe;
-}
-
-.registration-terms input {
-    width: 16px;
-    height: 16px;
-    margin-top: 2px;
-    accent-color: #2563eb;
-    cursor: pointer;
-}
-
-.registration-terms label {
-    color: #68788d;
-    font-size: 12px;
+    gap: 9px;
+    margin-top: 17px;
+    padding: 12px 14px;
+    border: 1px solid #f0dfc0;
+    border-radius: 10px;
+    background: #fffaf0;
+    color: #98651d;
+    font-size: 11px;
     line-height: 1.6;
-    cursor: pointer;
 }
 
-/* =====================================================
-   BOTÓN DE ENVÍO
-===================================================== */
+.registration-ubigeo-error svg {
+    flex-shrink: 0;
+}
 
-.registration-submit {
+/* ==========================================================
+   14. BOTONES
+========================================================== */
+
+.registration-step-footer {
     display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    margin-top: 30px;
+    padding-top: 21px;
+    border-top: 1px solid #edf1f6;
+}
+
+.registration-step-footer-last {
+    margin-top: 25px;
+}
+
+.registration-required-note {
+    color: #98a3b1;
+    font-size: 10px;
+}
+
+.registration-next,
+.registration-back {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 10px;
-    width: 100%;
-    min-height: 53px;
-    padding: 13px 20px;
-    border: none;
-    border-radius: 12px;
-    background: #2164c5;
-    color: #ffffff;
+    min-height: 47px;
+    padding: 0 22px;
+    border-radius: 10px;
     font-family: inherit;
-    font-size: 14px;
+    font-size: 12px;
     font-weight: 800;
     cursor: pointer;
-    transition: background 0.2s ease, transform 0.2s ease,
-        box-shadow 0.2s ease;
+    transition: all .2s ease;
 }
 
-.registration-submit:hover {
-    transform: translateY(-2px);
-    background: #174fa5;
-    box-shadow: 0 8px 20px rgba(33, 100, 197, 0.2);
+.registration-next {
+    border: 1px solid var(--od-primary);
+    background: var(--od-primary);
+    color: #fff;
 }
 
-.registration-submit:active {
-    transform: translateY(0);
+.registration-next:hover:not(:disabled) {
+    transform: translateY(-1px);
+    border-color: var(--od-primary-dark);
+    background: var(--od-primary-dark);
+    box-shadow: 0 6px 15px rgba(23,77,145,.17);
 }
 
-.registration-submit:disabled {
-    transform: none;
-    background: #9aacc4;
-    box-shadow: none;
+.registration-next:disabled {
+    opacity: .6;
     cursor: not-allowed;
 }
 
-/* =====================================================
-   MENSAJES DE RESPUESTA
-===================================================== */
+.registration-back {
+    border: 1px solid #dfe6ef;
+    background: #fff;
+    color: #53677f;
+}
+
+.registration-back:hover:not(:disabled) {
+    border-color: #b7c9dd;
+    background: #f6f9fc;
+}
+
+.registration-confirm {
+    min-width: 210px;
+}
+
+/* ==========================================================
+   15. MENSAJES
+========================================================== */
 
 .registration-message {
-    padding: 14px 16px;
-    border-radius: 12px;
-    font-size: 13px;
-    line-height: 1.6;
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 20px;
+    padding: 14px;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.registration-message svg {
+    flex-shrink: 0;
+    margin-top: 1px;
 }
 
 .registration-message.success {
-    border: 1px solid #bce8ce;
-    background: #effbf3;
-    color: #237b45;
+    border-color: #ccebd8;
+    background: #f1faf5;
+    color: var(--od-success);
 }
 
 .registration-message.error {
-    border: 1px solid #f3caca;
-    background: #fff4f4;
-    color: #b83d3d;
+    border-color: #f1d1d1;
+    background: #fff5f5;
+    color: #b63e3e;
 }
 
-/* =====================================================
-   CARGA
-===================================================== */
-
-.registration-loading {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    color: #718096;
-    font-size: 13px;
+.registration-restart {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--od-primary);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 800;
+    text-decoration: underline;
+    cursor: pointer;
 }
 
-.registration-spinner {
-    width: 17px;
-    height: 17px;
-    border: 2px solid #dce8f8;
-    border-top-color: #2563eb;
-    border-radius: 50%;
-    animation: registration-spin 0.7s linear infinite;
+/* ==========================================================
+   16. ANIMACIÓN DE CARGA
+========================================================== */
+
+.registration-spin {
+    animation: registration-rotate .8s linear infinite;
 }
 
-@keyframes registration-spin {
+@keyframes registration-rotate {
     to {
         transform: rotate(360deg);
     }
 }
 
-/* =====================================================
-   RESPONSIVE - TABLETS
-===================================================== */
+/* ==========================================================
+   17. TABLETS
+========================================================== */
 
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
     .registration-section {
-        padding: 50px 20px;
+        padding: 52px 20px;
+    }
+
+    .registration-layout {
+        grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+        gap: 20px;
+    }
+
+    .registration-content {
+        padding: 29px 25px;
+    }
+
+    .registration-progress {
+        gap: 8px;
+        padding: 12px;
+    }
+
+    .registration-progress-step small {
+        white-space: normal;
+    }
+}
+
+/* ==========================================================
+   18. TABLETS PEQUEÑAS
+========================================================== */
+
+@media (max-width: 760px) {
+    .registration-section {
+        padding: 42px 18px;
     }
 
     .registration-layout {
         grid-template-columns: 1fr;
-        gap: 28px;
         max-width: 650px;
+        gap: 24px;
     }
 
-    .registration-info {
-        gap: 18px;
-    }
-
-    .registration-poster {
+    .registration-visual {
+        width: 100%;
         max-width: 480px;
         margin: 0 auto;
     }
 
-    .registration-form-container {
-        padding: 30px;
+    .registration-visual-image {
+        width: 100%;
+        height: auto;
+    }
+
+    .registration-content {
+        min-height: auto;
+        padding: 32px;
     }
 }
 
-/* =====================================================
-   RESPONSIVE - MÓVILES
-===================================================== */
+/* ==========================================================
+   19. MÓVILES
+========================================================== */
 
 @media (max-width: 560px) {
     .registration-section {
-        padding: 35px 14px;
+        padding: 28px 12px;
     }
 
     .registration-layout {
-        gap: 22px;
+        gap: 19px;
     }
 
-    .registration-form-container {
-        padding: 23px 18px;
-        border-radius: 18px;
+    .registration-visual {
+        max-width: 100%;
+        border-radius: 15px;
     }
 
-    .registration-form-header h2 {
-        font-size: 23px;
+    .registration-visual-image {
+        border-radius: 15px;
     }
 
-    .registration-fields {
+    .registration-visual-content {
+        padding: 22px;
+    }
+
+    .registration-visual-content h2 {
+        font-size: 27px;
+    }
+
+    .registration-visual-content p {
+        font-size: 12px;
+    }
+
+    .registration-content {
+        padding: 24px 18px;
+        border-radius: 16px;
+    }
+
+    .registration-header {
+        margin-bottom: 22px;
+    }
+
+    .registration-header h2 {
+        font-size: 25px;
+    }
+
+    .registration-header p {
+        font-size: 12px;
+    }
+
+    .registration-progress {
+        gap: 7px;
+        margin-bottom: 25px;
+        padding: 11px 9px;
+    }
+
+    .registration-progress-step {
+        gap: 6px;
+    }
+
+    .registration-progress-number {
+        width: 29px;
+        height: 29px;
+        font-size: 9px;
+    }
+
+    .registration-progress-step strong {
+        font-size: 9px;
+        white-space: normal;
+    }
+
+    .registration-progress-step small {
+        display: none;
+    }
+
+    .registration-progress-line {
+        flex-basis: 17px;
+    }
+
+    .registration-grid {
         grid-template-columns: 1fr;
         gap: 16px;
     }
 
-    .registration-field.full-width {
+    .registration-full {
         grid-column: auto;
     }
 
-    .registration-info-content {
-        padding: 23px;
+    .registration-control {
+        height: 47px;
+        font-size: 13px;
     }
 
-    .registration-info-content h2 {
-        font-size: 21px;
+    .registration-section-title {
+        margin-bottom: 19px;
     }
 
-    .registration-detail {
-        padding: 14px;
+    .registration-academic {
+        margin-top: 24px;
+        padding-top: 20px;
     }
 
-    .registration-submit {
-        min-height: 50px;
+    .registration-step-footer {
+        align-items: stretch;
+        flex-direction: column;
+        gap: 13px;
+        margin-top: 24px;
+    }
+
+    .registration-required-note {
+        order: 2;
+    }
+
+    .registration-next,
+    .registration-back {
+        width: 100%;
+        min-height: 47px;
+    }
+
+    .registration-step-footer-last {
+        flex-direction: column-reverse;
+    }
+
+    .registration-confirm {
+        min-width: 0;
+    }
+
+    .registration-visit-info {
+        padding: 13px;
     }
 }
+
+/* ==========================================================
+   20. PANTALLAS MUY PEQUEÑAS
+========================================================== */
+
+@media (max-width: 360px) {
+    .registration-content {
+        padding: 21px 14px;
+    }
+
+    .registration-visual-content h2 {
+        font-size: 25px;
+    }
+
+    .registration-header h2 {
+        font-size: 22px;
+    }
+}
+
+/* ==========================================================
+   FIN DEL DISEÑO
+========================================================== */
