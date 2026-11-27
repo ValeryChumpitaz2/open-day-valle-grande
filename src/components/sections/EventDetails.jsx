@@ -32,11 +32,13 @@ function EventDetails() {
           </div>
 
           <div className="event-poster-image-wrapper">
+
             <img
-              src="/public/images/open-day-info.jpg"
+              src="/images/open-day-info.jpg"
               alt="Afiche oficial del Open Day Valle Grande 2026"
               className="event-poster-image"
             />
+
           </div>
 
         </div>
