@@ -1,43 +1,44 @@
 <?php
+/* ==========================================================
+   OPEN DAY VALLE GRANDE 2026
+   API DE INSCRIPCIONES
+   MySQL + Google Sheets
+========================================================== */
 
 ob_start();
 
 header("Content-Type: application/json; charset=UTF-8");
-header("Vary: Origin");
 
-$frontendUrls = getenv("FRONTEND_URLS") ?: "http://localhost:5173";
+$origen = $_SERVER["HTTP_ORIGIN"] ?? "";
 
-$allowedOrigins = array_map(
-    fn($url) => rtrim(trim($url), "/"),
-    explode(",", $frontendUrls)
+$originesPermitidos = array_filter(
+    array_map(
+        "trim",
+        explode(",", getenv("FRONTEND_URLS") ?: "")
+    )
 );
 
-$origin = $_SERVER["HTTP_ORIGIN"] ?? "";
+if ($origen && !in_array($origen, $originesPermitidos, true)) {
+    http_response_code(403);
+    echo json_encode([
+        "success" => false,
+        "mensaje" => "Origen no autorizado."
+    ]);
+    exit;
+}
 
-if ($origin !== "") {
-    if (in_array($origin, $allowedOrigins, true)) {
-        header("Access-Control-Allow-Origin: " . $origin);
-        header("Access-Control-Allow-Credentials: true");
-    } else {
-        http_response_code(403);
-        echo json_encode([
-            "success" => false,
-            "message" => "Origen no autorizado."
-        ]);
-        exit;
-    }
+if ($origen) {
+    header("Access-Control-Allow-Origin: " . $origen);
+    header("Vary: Origin");
 }
 
 header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
 header("Access-Control-Allow-Headers: Content-Type, Authorization");
+header("Access-Control-Allow-Credentials: true");
 
-// =============================================
-// 1. RESPUESTA JSON
-// =============================================
-
-function responder(int $codigo, array $datos): void
+function responder($status, $datos)
 {
-    http_response_code($codigo);
+    http_response_code($status);
 
     if (ob_get_length()) {
         ob_clean();
@@ -51,183 +52,136 @@ function responder(int $codigo, array $datos): void
     exit;
 }
 
-// =============================================
-// 2. SOLICITUD OPTIONS (CORS)
-// =============================================
+/* ==========================================================
+   1. PREPARAR SOLICITUD
+========================================================== */
 
-$metodo = $_SERVER["REQUEST_METHOD"] ?? "";
+$metodo = $_SERVER["REQUEST_METHOD"] ?? "GET";
 
 if ($metodo === "OPTIONS") {
     http_response_code(204);
     exit;
 }
 
-// =============================================
-// 3. MÉTODOS PERMITIDOS
-// =============================================
-
 if (!in_array($metodo, ["GET", "POST"], true)) {
     responder(405, [
         "success" => false,
-        "message" => "Método no permitido."
+        "mensaje" => "Método no permitido."
     ]);
 }
 
-// =============================================
-// 4. SESIÓN ADMINISTRATIVA
-// =============================================
-
 if (session_status() === PHP_SESSION_NONE) {
-
-    $esHttps = (
-        (!empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off") ||
-        (($_SERVER["HTTP_X_FORWARDED_PROTO"] ?? "") === "https")
-    );
-
-    session_set_cookie_params([
-        "lifetime" => 0,
-        "path" => "/",
-        "secure" => $esHttps,
-        "httponly" => true,
-        "samesite" => $esHttps ? "None" : "Lax"
-    ]);
-
     session_start();
 }
 
-// =============================================
-// 5. CONEXIÓN Y CONFIGURACIÓN
-// =============================================
+/* ==========================================================
+   2. CONECTAR A MYSQL
+========================================================== */
 
 try {
-
     require_once __DIR__ . "/config/database.php";
-    require_once __DIR__ . "/config/google_sheets.php";
 
     $db = new Database();
     $conexion = $db->connect();
 
-    // =============================================
-    // 6. GET - CONSULTAR INSCRIPCIONES
-    // =============================================
+    if (!$conexion) {
+        throw new RuntimeException("No se pudo establecer la conexión con MySQL.");
+    }
+
+    /* ======================================================
+       3. CONSULTAR INSCRIPCIONES (ADMINISTRADOR)
+    ====================================================== */
 
     if ($metodo === "GET") {
 
         if (!isset($_SESSION["administrador"])) {
             responder(401, [
                 "success" => false,
-                "message" => "No tienes autorización para consultar las inscripciones."
+                "mensaje" => "Sesión no válida."
             ]);
         }
 
-        $sql = "
-            SELECT *
-            FROM inscripciones
-            ORDER BY fecha_registro DESC
-        ";
-
-        $stmt = $conexion->prepare($sql);
-        $stmt->execute();
+        $consulta = $conexion->query(
+            "SELECT * FROM inscripciones ORDER BY fecha_registro DESC"
+        );
 
         responder(200, [
             "success" => true,
-            "data" => $stmt->fetchAll(PDO::FETCH_ASSOC)
+            "datos" => $consulta->fetchAll(PDO::FETCH_ASSOC)
         ]);
     }
 
-    // =============================================
-    // 7. POST - RECIBIR JSON
-    // =============================================
+    /* ======================================================
+       4. RECIBIR DATOS DEL FORMULARIO
+    ====================================================== */
 
     $contenido = file_get_contents("php://input");
-    $data = json_decode($contenido, true);
+    $datos = json_decode($contenido, true);
 
-    if (!is_array($data) || json_last_error() !== JSON_ERROR_NONE) {
+    if (!is_array($datos)) {
         responder(400, [
             "success" => false,
-            "message" => "Los datos enviados no tienen un formato JSON válido."
+            "mensaje" => "Los datos recibidos no son válidos."
         ]);
     }
 
-    // =============================================
-    // 8. NORMALIZAR DATOS
-    // =============================================
+    $nombres = trim($datos["nombres"] ?? "");
+    $apellidos = trim($datos["apellidos"] ?? "");
+    $tipoVisitante = trim($datos["tipo_visitante"] ?? "");
+    $celular = trim($datos["celular"] ?? "");
+    $correo = trim($datos["correo"] ?? "");
+    $departamento = trim($datos["departamento"] ?? "");
+    $provincia = trim($datos["provincia"] ?? "");
+    $colegio = trim($datos["colegio"] ?? "");
+    $grado = trim($datos["grado"] ?? "");
+    $distrito = trim($datos["distrito"] ?? "");
+    $asistentes = trim((string)($datos["asistentes"] ?? ""));
 
-    $nombres = trim((string)($data["nombres"] ?? ""));
-    $apellidos = trim((string)($data["apellidos"] ?? ""));
+    /* ======================================================
+       5. VALIDAR CAMPOS OBLIGATORIOS
+    ====================================================== */
 
-    $tipoVisitante = trim((string)(
-        $data["tipoVisitante"]
-        ?? $data["tipo_visitante"]
-        ?? ""
-    ));
-
-    $celular = trim((string)($data["celular"] ?? ""));
-    $correo = trim((string)($data["correo"] ?? ""));
-
-    $colegio = trim((string)($data["colegio"] ?? ""));
-    $grado = trim((string)($data["grado"] ?? ""));
-
-    $departamento = trim((string)($data["departamento"] ?? ""));
-    $provincia = trim((string)($data["provincia"] ?? ""));
-    $distrito = trim((string)($data["distrito"] ?? ""));
-
-    $asistentes = trim((string)($data["asistentes"] ?? ""));
-
-    // =============================================
-    // 9. VALIDAR CAMPOS OBLIGATORIOS
-    // =============================================
-
-    $obligatorios = [
-        "nombres" => $nombres,
-        "apellidos" => $apellidos,
-        "tipo de visitante" => $tipoVisitante,
-        "celular" => $celular,
-        "departamento" => $departamento,
-        "provincia" => $provincia,
-        "distrito" => $distrito,
-        "cantidad de asistentes" => $asistentes
-    ];
-
-    foreach ($obligatorios as $campo => $valor) {
-
-        if ($valor === "") {
-            responder(400, [
-                "success" => false,
-                "message" => "El campo {$campo} es obligatorio."
-            ]);
-        }
+    if (
+        $nombres === "" ||
+        $apellidos === "" ||
+        $tipoVisitante === "" ||
+        $celular === "" ||
+        $departamento === "" ||
+        $provincia === "" ||
+        $distrito === "" ||
+        $asistentes === ""
+    ) {
+        responder(422, [
+            "success" => false,
+            "mensaje" => "Complete todos los campos obligatorios."
+        ]);
     }
-
-    // =============================================
-    // 10. VALIDAR NOMBRES Y APELLIDOS
-    // =============================================
 
     if (
         !preg_match("/^[\p{L}\s'-]+$/u", $nombres) ||
         !preg_match("/^[\p{L}\s'-]+$/u", $apellidos)
     ) {
-        responder(400, [
+        responder(422, [
             "success" => false,
-            "message" => "Los nombres y apellidos contienen caracteres no válidos."
+            "mensaje" => "Los nombres y apellidos contienen caracteres no válidos."
         ]);
     }
 
     if (
-        mb_strlen($nombres, "UTF-8") > 150 ||
-        mb_strlen($apellidos, "UTF-8") > 150
+        !preg_match("/^9\d{8}$/", $celular)
     ) {
-        responder(400, [
+        responder(422, [
             "success" => false,
-            "message" => "Los nombres o apellidos superan el máximo permitido."
+            "mensaje" => "El celular debe tener 9 dígitos y comenzar con 9."
         ]);
     }
 
-    $nombreCompleto = $nombres . " " . $apellidos;
-
-    // =============================================
-    // 11. VALIDAR TIPO DE VISITANTE
-    // =============================================
+    if ($correo !== "" && !filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+        responder(422, [
+            "success" => false,
+            "mensaje" => "Ingrese un correo electrónico válido."
+        ]);
+    }
 
     $tiposPermitidos = [
         "Estudiante",
@@ -237,58 +191,11 @@ try {
     ];
 
     if (!in_array($tipoVisitante, $tiposPermitidos, true)) {
-        responder(400, [
+        responder(422, [
             "success" => false,
-            "message" => "El tipo de visitante no es válido."
+            "mensaje" => "El tipo de visitante no es válido."
         ]);
     }
-
-    // =============================================
-    // 12. VALIDAR CELULAR
-    // =============================================
-
-    if (!preg_match("/^9[0-9]{8}$/", $celular)) {
-        responder(400, [
-            "success" => false,
-            "message" => "El celular debe tener 9 dígitos y comenzar con 9."
-        ]);
-    }
-
-    // =============================================
-    // 13. VALIDAR CORREO
-    // =============================================
-
-    if (
-        $correo !== "" &&
-        !filter_var($correo, FILTER_VALIDATE_EMAIL)
-    ) {
-        responder(400, [
-            "success" => false,
-            "message" => "El correo electrónico no es válido."
-        ]);
-    }
-
-    // =============================================
-    // 14. VALIDAR DATOS ACADÉMICOS
-    // =============================================
-
-    if ($tipoVisitante === "Estudiante") {
-
-        if ($colegio === "" || $grado === "") {
-            responder(400, [
-                "success" => false,
-                "message" => "Debes completar el colegio y el grado."
-            ]);
-        }
-
-    } else {
-        $colegio = "";
-        $grado = "";
-    }
-
-    // =============================================
-    // 15. VALIDAR ASISTENTES
-    // =============================================
 
     $asistentesPermitidos = [
         "1",
@@ -300,38 +207,25 @@ try {
     ];
 
     if (!in_array($asistentes, $asistentesPermitidos, true)) {
-        responder(400, [
+        responder(422, [
             "success" => false,
-            "message" => "La cantidad de asistentes no es válida."
+            "mensaje" => "La cantidad de asistentes no es válida."
         ]);
     }
 
-    // =============================================
-    // 16. VALIDAR LONGITUDES
-    // =============================================
-
-    $limites = [
-        "correo" => [$correo, 150],
-        "colegio" => [$colegio, 150],
-        "grado" => [$grado, 50],
-        "departamento" => [$departamento, 100],
-        "provincia" => [$provincia, 100],
-        "distrito" => [$distrito, 100]
-    ];
-
-    foreach ($limites as $campo => [$valor, $maximo]) {
-
-        if (mb_strlen($valor, "UTF-8") > $maximo) {
-            responder(400, [
+    if ($tipoVisitante === "Estudiante") {
+        if ($colegio === "" || $grado === "") {
+            responder(422, [
                 "success" => false,
-                "message" => "El campo {$campo} supera el máximo permitido."
+                "mensaje" => "Complete el colegio y el grado de estudios."
             ]);
         }
     }
 
-    // =============================================
-    // 17. INSERTAR EN MYSQL
-    // =============================================
+    /* ======================================================
+       6. INSERTAR INSCRIPCIÓN EN MYSQL
+       IMPORTANTE: MYSQL ES EL PRIMER DESTINO.
+    ====================================================== */
 
     $sql = "
         INSERT INTO inscripciones (
@@ -367,91 +261,106 @@ try {
         )
     ";
 
-    $stmt = $conexion->prepare($sql);
+    $sentencia = $conexion->prepare($sql);
 
-    $stmt->execute([
-        ":nombre" => $nombreCompleto,
+    $sentencia->execute([
+        ":nombre" => $nombres . " " . $apellidos,
         ":nombres" => $nombres,
         ":apellidos" => $apellidos,
         ":tipo_visitante" => $tipoVisitante,
         ":celular" => $celular,
-        ":correo" => $correo !== "" ? $correo : null,
+        ":correo" => $correo,
         ":departamento" => $departamento,
         ":provincia" => $provincia,
-        ":colegio" => $colegio !== "" ? $colegio : null,
-        ":grado" => $grado !== "" ? $grado : null,
+        ":colegio" => $colegio,
+        ":grado" => $grado,
         ":distrito" => $distrito,
         ":asistentes" => $asistentes
     ]);
 
     $idInscripcion = $conexion->lastInsertId();
 
-    // =============================================
-    // 18. RECUPERAR REGISTRO INSERTADO
-    // =============================================
+    /* ======================================================
+       7. RECUPERAR REGISTRO GUARDADO
+    ====================================================== */
 
-    $stmtRegistro = $conexion->prepare("
-        SELECT *
-        FROM inscripciones
-        WHERE id = :id
-        LIMIT 1
-    ");
+    $consultaRegistro = $conexion->prepare(
+        "SELECT * FROM inscripciones WHERE id = :id LIMIT 1"
+    );
 
-    $stmtRegistro->execute([
+    $consultaRegistro->execute([
         ":id" => $idInscripcion
     ]);
 
-    $registro = $stmtRegistro->fetch(PDO::FETCH_ASSOC);
+    $registro = $consultaRegistro->fetch(PDO::FETCH_ASSOC);
 
     if (!$registro) {
         throw new RuntimeException(
-            "No se pudo recuperar la inscripción recién creada."
+            "La inscripción fue insertada, pero no se pudo recuperar."
         );
     }
 
-    // =============================================
-    // 19. SINCRONIZAR CON GOOGLE SHEETS
-    // =============================================
+    /* ======================================================
+       8. SINCRONIZAR CON GOOGLE SHEETS
+       SI FALLA, NO ANULA EL REGISTRO DE MYSQL.
+    ====================================================== */
+
+    $sincronizado = false;
 
     try {
+        require_once __DIR__ . "/config/google_sheets.php";
 
         $resultadoSheets = sincronizarGoogleSheets($registro);
 
-        if (empty($resultadoSheets["success"])) {
-
+        if (
+            is_array($resultadoSheets) &&
+            !empty($resultadoSheets["success"])
+        ) {
+            $sincronizado = true;
+        } else {
             error_log(
-                "Google Sheets: inscripción {$idInscripcion} guardada en MySQL, pero no sincronizada. " .
-                ($resultadoSheets["mensaje"] ?? "Error desconocido.")
+                "Google Sheets: inscripción " .
+                $idInscripcion .
+                " guardada en MySQL, pero no sincronizada. " .
+                (
+                    is_array($resultadoSheets)
+                    ? ($resultadoSheets["mensaje"] ?? "Error desconocido.")
+                    : "Respuesta no válida."
+                )
             );
         }
 
     } catch (Throwable $errorSheets) {
 
         error_log(
-            "Google Sheets: error en inscripción {$idInscripcion}: " .
+            "Google Sheets: error en inscripción " .
+            $idInscripcion .
+            ": " .
             $errorSheets->getMessage()
         );
     }
 
-    // =============================================
-    // 20. RESPUESTA EXITOSA
-    // =============================================
+    /* ======================================================
+       9. RESPUESTA EXITOSA
+    ====================================================== */
 
     responder(201, [
         "success" => true,
-        "message" => "¡Tu inscripción se registró correctamente!",
-        "id" => $idInscripcion
+        "mensaje" => "¡Tu inscripción se registró correctamente!",
+        "id" => $idInscripcion,
+        "datos" => $registro,
+        "google_sheets" => $sincronizado
     ]);
 
-} catch (Throwable $e) {
+} catch (Throwable $error) {
 
     error_log(
         "Error en inscripciones.php: " .
-        $e->getMessage()
+        $error->getMessage()
     );
 
     responder(500, [
         "success" => false,
-        "message" => "Ocurrió un error interno al procesar la inscripción."
+        "mensaje" => "Ocurrió un error interno al procesar la inscripción."
     ]);
 }
