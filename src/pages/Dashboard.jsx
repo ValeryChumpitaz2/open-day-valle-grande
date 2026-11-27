@@ -1,5 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+
 import {
   LayoutDashboard,
   ClipboardList,
@@ -19,63 +20,49 @@ import {
   MapPin,
   CalendarDays,
   GraduationCap,
-  UserRound,
-  FileText,
-  Building2,
   X,
   Filter,
+  Menu,
+  UserRound,
   Mail,
   Phone,
-  User,
-  UsersRound,
-  CalendarCheck,
-  ShieldCheck,
+  Building2,
+  FileSpreadsheet,
+  Trash2,
 } from "lucide-react";
 
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
-
+import API_URL from "../config/api";
 import "./Dashboard.css";
 
-import API_URL from "../config/api";
 const ITEMS_PER_PAGE = 8;
 
-const MENU_ITEMS = [
-  { id: "resumen", label: "Resumen general", icon: LayoutDashboard },
+const ESTADOS = ["Pendiente", "Confirmada", "Cancelada"];
+
+const MENU = [
+  { id: "resumen", label: "Resumen", icon: LayoutDashboard },
   { id: "inscripciones", label: "Inscripciones", icon: ClipboardList },
   { id: "reportes", label: "Reportes", icon: ChartNoAxesCombined },
   { id: "configuracion", label: "Configuración", icon: Settings },
 ];
 
-const ESTADOS = ["Pendiente", "Confirmada", "Cancelada"];
+const obtenerUrl = (archivo) => {
+  const base = String(API_URL || "").replace(/\/+$/, "");
+  return `${base}/${archivo}`;
+};
 
-// Los 16 distritos de la provincia de Cañete.
-const DISTRITOS_CANETE = [
-  "Asia",
-  "Calango",
-  "Cerro Azul",
-  "Chilca",
-  "Coayllo",
-  "Imperial",
-  "Lunahuaná",
-  "Mala",
-  "Nuevo Imperial",
-  "Pacarán",
-  "Quilmaná",
-  "San Antonio",
-  "San Luis",
-  "San Vicente de Cañete",
-  "Santa Cruz de Flores",
-  "Zúñiga",
-];
+const normalizarTexto = (valor) =>
+  String(valor ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
 
 const formatearFecha = (fecha) => {
-  if (!fecha) return "—";
+  if (!fecha) return "Sin fecha";
 
-  const valor = String(fecha).replace(" ", "T");
-  const date = new Date(valor);
+  const date = new Date(String(fecha).replace(" ", "T"));
 
-  if (Number.isNaN(date.getTime())) return String(fecha);
+  if (Number.isNaN(date.getTime())) return fecha;
 
   return date.toLocaleDateString("es-PE", {
     day: "2-digit",
@@ -85,70 +72,65 @@ const formatearFecha = (fecha) => {
 };
 
 const formatearFechaCompleta = (fecha) => {
-  if (!fecha) return "—";
+  if (!fecha) return "Sin fecha";
 
   const date = new Date(String(fecha).replace(" ", "T"));
 
-  if (Number.isNaN(date.getTime())) return String(fecha);
+  if (Number.isNaN(date.getTime())) return fecha;
 
   return date.toLocaleString("es-PE", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
+    dateStyle: "long",
+    timeStyle: "short",
   });
 };
 
-const obtenerIniciales = (nombre = "") => {
-  return nombre
+const obtenerIniciales = (nombre) =>
+  String(nombre || "Visitante")
     .trim()
     .split(/\s+/)
     .slice(0, 2)
     .map((parte) => parte.charAt(0).toUpperCase())
     .join("");
+
+const claseEstado = (estado) => {
+  const normalizado = normalizarTexto(estado);
+
+  if (normalizado === "confirmada") return "confirmada";
+  if (normalizado === "cancelada") return "cancelada";
+
+  return "pendiente";
 };
 
-const normalizarTexto = (texto) => {
-  return String(texto ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
-};
+async function leerRespuesta(response) {
+  const texto = await response.text();
 
-const obtenerClaseEstado = (estado) => {
-  const valor = normalizarTexto(estado);
+  let resultado;
 
-  if (valor === "confirmada") return "status-confirmada";
-  if (valor === "cancelada") return "status-cancelada";
+  try {
+    resultado = JSON.parse(texto);
+  } catch {
+    throw new Error(
+      `El servidor no devolvió JSON válido. Respuesta recibida: ${texto.slice(0, 180)}`
+    );
+  }
 
-  return "status-pendiente";
-};
+  if (!response.ok || resultado.success === false) {
+    throw new Error(
+      resultado.mensaje || `Error del servidor (${response.status}).`
+    );
+  }
 
-const calcularEstadisticas = (registros) => {
-  return {
-    total: registros.length,
-    pendientes: registros.filter(
-      (item) => item.estado === "Pendiente"
-    ).length,
-    confirmadas: registros.filter(
-      (item) => item.estado === "Confirmada"
-    ).length,
-    canceladas: registros.filter(
-      (item) => item.estado === "Cancelada"
-    ).length,
-  };
-};
+  return resultado;
+}
 
 function Dashboard() {
-  const [seccionActiva, setSeccionActiva] = useState("resumen");
-
+  const [seccion, setSeccion] = useState("resumen");
   const [inscripciones, setInscripciones] = useState([]);
   const [administrador, setAdministrador] = useState(null);
 
   const [cargando, setCargando] = useState(true);
   const [actualizando, setActualizando] = useState(false);
+  const [eliminandoId, setEliminandoId] = useState(null);
 
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
@@ -156,259 +138,142 @@ function Dashboard() {
   const [busqueda, setBusqueda] = useState("");
   const [filtroEstado, setFiltroEstado] = useState("Todos");
   const [filtroTipo, setFiltroTipo] = useState("Todos");
-  const [filtroDistrito, setFiltroDistrito] = useState("Todos");
-
-  const [paginaActual, setPaginaActual] = useState(1);
+  const [pagina, setPagina] = useState(1);
 
   const [inscripcionSeleccionada, setInscripcionSeleccionada] =
     useState(null);
 
-  const [actualizandoEstado, setActualizandoEstado] = useState(null);
+  const [menuMovil, setMenuMovil] = useState(false);
 
-  // ---------------------------------------------------
-  // ADMINISTRADOR
-  // ---------------------------------------------------
-
-  useEffect(() => {
-    const adminGuardado = sessionStorage.getItem("admin");
-
-    if (adminGuardado) {
-      try {
-        setAdministrador(JSON.parse(adminGuardado));
-      } catch {
-        setAdministrador(null);
-      }
-    }
-  }, []);
-
-  // ---------------------------------------------------
-  // CARGAR INFORMACIÓN DEL DASHBOARD
-  // ---------------------------------------------------
+  // =====================================================
+  // CARGAR INFORMACIÓN
+  // =====================================================
 
   const cargarDatos = useCallback(async (mostrarCarga = true) => {
+    if (mostrarCarga) setCargando(true);
+
+    setError("");
+
     try {
-      if (mostrarCarga) {
-        setCargando(true);
-      } else {
-        setActualizando(true);
-      }
-
-      setError("");
-
-      const respuesta = await fetch(`${API_URL}/dashboard.php`, {
+      const response = await fetch(obtenerUrl("dashboard.php"), {
         method: "GET",
         credentials: "include",
         headers: {
           Accept: "application/json",
         },
+        cache: "no-store",
       });
 
-      const resultado = await respuesta.json();
-
-      if (!respuesta.ok || resultado.success === false) {
-        throw new Error(
-          resultado.message || "No se pudieron cargar los datos."
-        );
-      }
+      const resultado = await leerRespuesta(response);
 
       const registros =
         resultado.inscripciones ??
         resultado.registros ??
-        resultado.registrations ??
-        [];
+        resultado.registrations;
 
-      setInscripciones(Array.isArray(registros) ? registros : []);
-
-      if (resultado.admin) {
-        setAdministrador(resultado.admin);
-        sessionStorage.setItem(
-          "admin",
-          JSON.stringify(resultado.admin)
+      if (!Array.isArray(registros)) {
+        throw new Error(
+          "El servidor no envió una lista válida de inscripciones."
         );
       }
-    } catch (err) {
-      console.error("Error al cargar el dashboard:", err);
-      setError(
-        err.message || "Ocurrió un error al conectar con el servidor."
+
+      setInscripciones(registros);
+
+      setAdministrador(
+        resultado.administrador ??
+        resultado.admin ??
+        null
       );
+    } catch (err) {
+      console.error("Error al cargar dashboard:", err);
+      setError(err.message || "No se pudo cargar el dashboard.");
     } finally {
       setCargando(false);
-      setActualizando(false);
     }
   }, []);
 
   useEffect(() => {
-    cargarDatos(true);
+    cargarDatos();
   }, [cargarDatos]);
 
-  // ---------------------------------------------------
-  // ESTADÍSTICAS GENERALES
-  // ---------------------------------------------------
+  // =====================================================
+  // ESTADÍSTICAS
+  // =====================================================
 
-  const estadisticas = useMemo(
-    () => calcularEstadisticas(inscripciones),
-    [inscripciones]
-  );
+  const estadisticas = useMemo(() => {
+    return inscripciones.reduce(
+      (resultado, registro) => {
+        resultado.total += 1;
 
-  const tiposVisitantes = useMemo(() => {
-    const conteo = {};
+        const estado = normalizarTexto(registro.estado);
 
-    inscripciones.forEach((item) => {
-      const tipo = item.tipo_visitante || "Sin especificar";
-      conteo[tipo] = (conteo[tipo] || 0) + 1;
-    });
+        if (estado === "confirmada") {
+          resultado.confirmadas += 1;
+        } else if (estado === "cancelada") {
+          resultado.canceladas += 1;
+        } else {
+          resultado.pendientes += 1;
+        }
 
-    return Object.entries(conteo)
-      .map(([nombre, cantidad]) => ({
-        nombre,
-        cantidad,
-        porcentaje:
-          inscripciones.length > 0
-            ? (cantidad / inscripciones.length) * 100
-            : 0,
-      }))
-      .sort((a, b) => b.cantidad - a.cantidad);
+        return resultado;
+      },
+      {
+        total: 0,
+        pendientes: 0,
+        confirmadas: 0,
+        canceladas: 0,
+      }
+    );
   }, [inscripciones]);
 
-  // Conteo general de distritos registrados en MySQL.
-  const distritos = useMemo(() => {
-    const conteo = {};
+  const porcentajeConfirmadas = estadisticas.total
+    ? Math.round(
+        (estadisticas.confirmadas / estadisticas.total) * 100
+      )
+    : 0;
 
-    inscripciones.forEach((item) => {
-      const distrito = item.distrito || "Sin especificar";
-      conteo[distrito] = (conteo[distrito] || 0) + 1;
-    });
+  // =====================================================
+  // FILTROS
+  // =====================================================
 
-    return Object.entries(conteo)
-      .map(([nombre, cantidad]) => ({
-        nombre,
-        cantidad,
-        porcentaje:
-          inscripciones.length > 0
-            ? (cantidad / inscripciones.length) * 100
-            : 0,
-      }))
-      .sort((a, b) => b.cantidad - a.cantidad);
+  const tiposVisitante = useMemo(() => {
+    return [
+      ...new Set(
+        inscripciones
+          .map((item) => item.tipo_visitante)
+          .filter(Boolean)
+      ),
+    ].sort();
   }, [inscripciones]);
-
-  // Reporte de los 16 distritos, incluso cuando tienen cero inscritos.
-  const distritosCanete = useMemo(() => {
-    return DISTRITOS_CANETE.map((nombre) => {
-      const registro = distritos.find(
-        (item) =>
-          normalizarTexto(item.nombre) === normalizarTexto(nombre)
-      );
-
-      const cantidad = registro?.cantidad || 0;
-
-      return {
-        nombre,
-        cantidad,
-        porcentaje:
-          estadisticas.total > 0
-            ? (cantidad / estadisticas.total) * 100
-            : 0,
-      };
-    });
-  }, [distritos, estadisticas.total]);
-
-  const actividadSemanal = useMemo(() => {
-    const dias = [];
-
-    for (let i = 6; i >= 0; i--) {
-      const fecha = new Date();
-      fecha.setHours(0, 0, 0, 0);
-      fecha.setDate(fecha.getDate() - i);
-
-      const anio = fecha.getFullYear();
-      const mes = String(fecha.getMonth() + 1).padStart(2, "0");
-      const dia = String(fecha.getDate()).padStart(2, "0");
-      const clave = `${anio}-${mes}-${dia}`;
-
-      const cantidad = inscripciones.filter((item) => {
-        if (!item.fecha_registro) return false;
-
-        return String(item.fecha_registro).slice(0, 10) === clave;
-      }).length;
-
-      dias.push({
-        fecha: clave,
-        nombre: fecha.toLocaleDateString("es-PE", {
-          weekday: "short",
-        }),
-        cantidad,
-      });
-    }
-
-    return dias;
-  }, [inscripciones]);
-
-  const maxActividad = Math.max(
-    ...actividadSemanal.map((item) => item.cantidad),
-    1
-  );
-
-  const ultimasInscripciones = useMemo(() => {
-    return [...inscripciones]
-      .sort((a, b) => {
-        const fechaA = new Date(
-          String(a.fecha_registro || "").replace(" ", "T")
-        ).getTime();
-
-        const fechaB = new Date(
-          String(b.fecha_registro || "").replace(" ", "T")
-        ).getTime();
-
-        return fechaB - fechaA;
-      })
-      .slice(0, 5);
-  }, [inscripciones]);
-
-  // ---------------------------------------------------
-  // FILTROS DE INSCRIPCIONES
-  // ---------------------------------------------------
-
-  // Ahora el filtro siempre muestra los 16 distritos.
-  const opcionesDistritos = DISTRITOS_CANETE;
 
   const inscripcionesFiltradas = useMemo(() => {
-    const termino = normalizarTexto(busqueda);
-
     return inscripciones.filter((item) => {
-      const coincideBusqueda =
-        !termino ||
-        normalizarTexto(item.nombre).includes(termino) ||
-        normalizarTexto(item.correo).includes(termino) ||
-        normalizarTexto(item.celular).includes(termino) ||
-        normalizarTexto(item.distrito).includes(termino) ||
-        normalizarTexto(item.colegio).includes(termino);
+      const texto = normalizarTexto(
+        [
+          item.nombre,
+          item.correo,
+          item.celular,
+          item.colegio,
+          item.distrito,
+          item.tipo_visitante,
+        ].join(" ")
+      );
+
+      const coincideBusqueda = texto.includes(
+        normalizarTexto(busqueda)
+      );
 
       const coincideEstado =
-        filtroEstado === "Todos" || item.estado === filtroEstado;
+        filtroEstado === "Todos" ||
+        normalizarTexto(item.estado) === normalizarTexto(filtroEstado);
 
       const coincideTipo =
         filtroTipo === "Todos" ||
-        item.tipo_visitante === filtroTipo;
+        normalizarTexto(item.tipo_visitante) === normalizarTexto(filtroTipo);
 
-      const coincideDistrito =
-        filtroDistrito === "Todos" ||
-        normalizarTexto(item.distrito) ===
-          normalizarTexto(filtroDistrito);
-
-      return (
-        coincideBusqueda &&
-        coincideEstado &&
-        coincideTipo &&
-        coincideDistrito
-      );
+      return coincideBusqueda && coincideEstado && coincideTipo;
     });
-  }, [
-    inscripciones,
-    busqueda,
-    filtroEstado,
-    filtroTipo,
-    filtroDistrito,
-  ]);
+  }, [inscripciones, busqueda, filtroEstado, filtroTipo]);
 
   const totalPaginas = Math.max(
     1,
@@ -416,52 +281,38 @@ function Dashboard() {
   );
 
   const inscripcionesPaginadas = useMemo(() => {
-    const inicio = (paginaActual - 1) * ITEMS_PER_PAGE;
+    const inicio = (pagina - 1) * ITEMS_PER_PAGE;
 
     return inscripcionesFiltradas.slice(
       inicio,
       inicio + ITEMS_PER_PAGE
     );
-  }, [inscripcionesFiltradas, paginaActual]);
+  }, [inscripcionesFiltradas, pagina]);
 
   useEffect(() => {
-    setPaginaActual(1);
-  }, [busqueda, filtroEstado, filtroTipo, filtroDistrito]);
+    setPagina(1);
+  }, [busqueda, filtroEstado, filtroTipo]);
 
   useEffect(() => {
-    if (paginaActual > totalPaginas) {
-      setPaginaActual(totalPaginas);
+    if (pagina > totalPaginas) {
+      setPagina(totalPaginas);
     }
-  }, [paginaActual, totalPaginas]);
+  }, [pagina, totalPaginas]);
 
-  const limpiarFiltros = () => {
-    setBusqueda("");
-    setFiltroEstado("Todos");
-    setFiltroTipo("Todos");
-    setFiltroDistrito("Todos");
-    setPaginaActual(1);
-  };
-
-  // ---------------------------------------------------
-  // ACTUALIZAR ESTADO DE UNA INSCRIPCIÓN
-  // ---------------------------------------------------
+  // =====================================================
+  // ACTUALIZAR ESTADO
+  // =====================================================
 
   const cambiarEstado = async (id, nuevoEstado) => {
     if (!id || !ESTADOS.includes(nuevoEstado)) return;
 
-    const confirmar = window.confirm(
-      `¿Deseas cambiar el estado de esta inscripción a "${nuevoEstado}"?`
-    );
-
-    if (!confirmar) return;
+    setActualizando(true);
+    setError("");
+    setMensaje("");
 
     try {
-      setActualizandoEstado(id);
-      setError("");
-      setMensaje("");
-
-      const respuesta = await fetch(
-        `${API_URL}/actualizar_estado.php`,
+      const response = await fetch(
+        obtenerUrl("actualizar_estado.php"),
         {
           method: "POST",
           credentials: "include",
@@ -476,13 +327,7 @@ function Dashboard() {
         }
       );
 
-      const resultado = await respuesta.json();
-
-      if (!respuesta.ok || resultado.success === false) {
-        throw new Error(
-          resultado.message || "No se pudo actualizar el estado."
-        );
-      }
+      const resultado = await leerRespuesta(response);
 
       setInscripciones((actuales) =>
         actuales.map((item) =>
@@ -499,673 +344,457 @@ function Dashboard() {
       );
 
       setMensaje(
-        "El estado de la inscripción se actualizó correctamente."
+        resultado.mensaje || "Estado actualizado correctamente."
       );
-
-      window.setTimeout(() => setMensaje(""), 3500);
     } catch (err) {
-      setError(err.message);
+      console.error("Error al actualizar estado:", err);
+      setError(err.message || "No se pudo actualizar el estado.");
     } finally {
-      setActualizandoEstado(null);
+      setActualizando(false);
     }
   };
 
-  // ---------------------------------------------------
-  // EXPORTAR INSCRIPCIONES A PDF
-  // ---------------------------------------------------
+  // =====================================================
+  // ELIMINAR INSCRIPCIÓN
+  // =====================================================
 
-  const exportarPDF = () => {
+ 
+const eliminarInscripcion = async (id, nombre) => {
+  console.log("1. Botón de eliminar ejecutado");
+  console.log("2. ID recibido:", id);
+
+  if (!id || eliminandoId !== null) {
+    console.warn("Eliminación bloqueada. ID:", id);
+    return;
+  }
+
+  const confirmar = window.confirm(
+    `¿Deseas eliminar la inscripción de "${nombre || "este visitante"}"?`
+  );
+
+  console.log("3. Confirmación:", confirmar);
+
+  if (!confirmar) return;
+
+  setEliminandoId(id);
+  setError("");
+  setMensaje("");
+
+  try {
+    const url = obtenerUrl("eliminar_inscripcion.php");
+
+    console.log("4. Enviando solicitud a:", url);
+
+    const response = await fetch(url, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ id: Number(id) }),
+    });
+
+    console.log("5. Estado HTTP:", response.status);
+
+    const resultado = await leerRespuesta(response);
+
+    console.log("6. Respuesta PHP:", resultado);
+
+    setInscripciones((actuales) =>
+      actuales.filter(
+        (item) => Number(item.id) !== Number(id)
+      )
+    );
+
+    setInscripcionSeleccionada((actual) =>
+      actual && Number(actual.id) === Number(id)
+        ? null
+        : actual
+    );
+
+    setMensaje(
+      resultado.mensaje || "Inscripción eliminada correctamente."
+    );
+  } catch (err) {
+    console.error("ERROR AL ELIMINAR:", err);
+    setError(err.message || "No se pudo eliminar la inscripción.");
+  } finally {
+    setEliminandoId(null);
+  }
+};
+
+  // =====================================================
+  // EXPORTAR CSV
+  // =====================================================
+
+  const exportarCSV = () => {
     if (inscripcionesFiltradas.length === 0) {
-      window.alert("No hay inscripciones para exportar.");
+      setError("No hay inscripciones para exportar.");
       return;
     }
 
-    const documento = new jsPDF({
-      orientation: "landscape",
-      unit: "mm",
-      format: "a4",
-    });
+    const columnas = [
+      "ID",
+      "Nombre",
+      "Tipo de visitante",
+      "Celular",
+      "Correo",
+      "Colegio",
+      "Grado",
+      "Distrito",
+      "Asistentes",
+      "Fecha de registro",
+      "Estado",
+    ];
 
-    const fechaActual = new Date().toLocaleDateString("es-PE", {
-      day: "2-digit",
-      month: "long",
-      year: "numeric",
-    });
-
-    documento.setFillColor(18, 63, 112);
-    documento.rect(0, 0, 297, 35, "F");
-
-    documento.setTextColor(255, 255, 255);
-    documento.setFont("helvetica", "bold");
-    documento.setFontSize(18);
-    documento.text("VALLE GRANDE", 14, 15);
-
-    documento.setFontSize(11);
-    documento.setFont("helvetica", "normal");
-    documento.text("OPEN DAY 2026", 14, 23);
-
-    documento.setFontSize(9);
-    documento.text("Reporte de inscripciones", 14, 29);
-
-    documento.setTextColor(80, 95, 110);
-    documento.setFontSize(9);
-    documento.text(`Fecha de emisión: ${fechaActual}`, 14, 44);
-
-    const resumen = calcularEstadisticas(inscripcionesFiltradas);
-
-    documento.setFont("helvetica", "bold");
-    documento.setTextColor(35, 55, 75);
-    documento.text(
-      `Total: ${resumen.total}     Pendientes: ${resumen.pendientes}     Confirmadas: ${resumen.confirmadas}     Canceladas: ${resumen.canceladas}`,
-      14,
-      53
-    );
-
-    const filas = inscripcionesFiltradas.map((item, index) => [
-      index + 1,
-      item.nombre || "—",
-      item.tipo_visitante || "—",
-      item.celular || "—",
-      item.correo || "—",
-      item.distrito || "—",
-      item.colegio || "—",
-      item.estado || "Pendiente",
-      formatearFecha(item.fecha_registro),
+    const filas = inscripcionesFiltradas.map((item) => [
+      item.id,
+      item.nombre,
+      item.tipo_visitante,
+      item.celular,
+      item.correo,
+      item.colegio,
+      item.grado,
+      item.distrito,
+      item.asistentes,
+      item.fecha_registro,
+      item.estado,
     ]);
 
-    autoTable(documento, {
-      startY: 61,
-      head: [[
-        "N.º",
-        "Visitante",
-        "Tipo",
-        "Celular",
-        "Correo",
-        "Distrito",
-        "Colegio",
-        "Estado",
-        "Fecha de registro",
-      ]],
-      body: filas,
-      theme: "grid",
-      styles: {
-        font: "helvetica",
-        fontSize: 7.5,
-        cellPadding: 3,
-        textColor: [65, 80, 95],
-        lineColor: [225, 232, 239],
-        lineWidth: 0.15,
-        overflow: "linebreak",
-      },
-      headStyles: {
-        fillColor: [18, 63, 112],
-        textColor: [255, 255, 255],
-        fontStyle: "bold",
-        fontSize: 7.5,
-      },
-      alternateRowStyles: {
-        fillColor: [246, 249, 252],
-      },
-      columnStyles: {
-        0: { cellWidth: 10 },
-        1: { cellWidth: 34 },
-        2: { cellWidth: 25 },
-        3: { cellWidth: 23 },
-        4: { cellWidth: 42 },
-        5: { cellWidth: 25 },
-        6: { cellWidth: 38 },
-        7: { cellWidth: 22 },
-        8: { cellWidth: 29 },
-      },
-      margin: {
-        left: 14,
-        right: 14,
-        bottom: 17,
-      },
-      didDrawPage: () => {
-        const pagina = documento.internal.getNumberOfPages();
+    const contenido = [columnas, ...filas]
+      .map((fila) =>
+        fila
+          .map((valor) =>
+            `"${String(valor ?? "").replace(/"/g, '""')}"`
+          )
+          .join(";")
+      )
+      .join("\n");
 
-        documento.setFontSize(8);
-        documento.setTextColor(130, 140, 150);
-        documento.text(
-          "Valle Grande | Open Day 2026",
-          14,
-          documento.internal.pageSize.height - 8
-        );
-
-        documento.text(
-          `Página ${pagina}`,
-          283,
-          documento.internal.pageSize.height - 8,
-          { align: "right" }
-        );
-      },
-    });
-
-    documento.save("Reporte_Inscripciones_Open_Day_2026.pdf");
-  };
-
-  // ---------------------------------------------------
-  // CERRAR SESIÓN
-  // ---------------------------------------------------
-
-  const cerrarSesion = async () => {
-    const confirmar = window.confirm(
-      "¿Estás segura de que deseas cerrar la sesión?"
+    const blob = new Blob(
+      ["\uFEFF" + contenido],
+      { type: "text/csv;charset=utf-8;" }
     );
 
-    if (!confirmar) return;
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement("a");
 
+    enlace.href = url;
+    enlace.download = "inscripciones-open-day.csv";
+    enlace.click();
+
+    URL.revokeObjectURL(url);
+  };
+
+  // =====================================================
+  // CERRAR SESIÓN
+  // =====================================================
+
+  const cerrarSesion = async () => {
     try {
-      await fetch(`${API_URL}/logout.php`, {
+      await fetch(obtenerUrl("logout.php"), {
         method: "POST",
         credentials: "include",
+        headers: {
+          Accept: "application/json",
+        },
       });
     } catch (err) {
-      console.error("No se pudo contactar con el servidor:", err);
+      console.error("Error al cerrar sesión:", err);
     } finally {
-      sessionStorage.removeItem("admin");
+      sessionStorage.clear();
       window.location.href = "/admin";
     }
   };
 
-  // ---------------------------------------------------
-  // NAVEGACIÓN
-  // ---------------------------------------------------
+  // =====================================================
+  // REPORTES
+  // =====================================================
 
-  const cambiarSeccion = (seccion) => {
-    setSeccionActiva(seccion);
-    setError("");
-    setMensaje("");
-    setInscripcionSeleccionada(null);
-  };
+  const reportePorTipo = useMemo(() => {
+    const agrupado = {};
 
-  const nombreAdministrador =
-    administrador?.nombre || "Administrador";
+    inscripciones.forEach((item) => {
+      const tipo = item.tipo_visitante || "Sin especificar";
+      agrupado[tipo] = (agrupado[tipo] || 0) + 1;
+    });
 
-  const inicialesAdministrador =
-    obtenerIniciales(nombreAdministrador) || "AD";
+    return Object.entries(agrupado)
+      .map(([tipo, cantidad]) => ({ tipo, cantidad }))
+      .sort((a, b) => b.cantidad - a.cantidad);
+  }, [inscripciones]);
 
-  const fechaHoy = new Date().toLocaleDateString("es-PE", {
+  const reportePorDistrito = useMemo(() => {
+    const agrupado = {};
+
+    inscripciones.forEach((item) => {
+      const distrito = item.distrito || "Sin especificar";
+      agrupado[distrito] = (agrupado[distrito] || 0) + 1;
+    });
+
+    return Object.entries(agrupado)
+      .map(([distrito, cantidad]) => ({ distrito, cantidad }))
+      .sort((a, b) => b.cantidad - a.cantidad);
+  }, [inscripciones]);
+
+  // =====================================================
+  // COMPONENTES VISUALES
+  // =====================================================
+
+  const tituloSeccion =
+    MENU.find((item) => item.id === seccion)?.label || "Resumen";
+
+  const fechaActual = new Date().toLocaleDateString("es-PE", {
     weekday: "long",
     day: "numeric",
     month: "long",
     year: "numeric",
   });
 
-  // ---------------------------------------------------
-  // COMPONENTE: ESTADO
-  // ---------------------------------------------------
-
-  const EstadoBadge = ({ estado }) => (
-    <span className={`registration-status ${obtenerClaseEstado(estado)}`}>
-      {estado || "Pendiente"}
-    </span>
-  );
-
-  // ---------------------------------------------------
-  // COMPONENTE: TABLA DE INSCRIPCIONES
-  // ---------------------------------------------------
-
-  const TablaInscripciones = ({
-    registros,
-    mostrarAcciones = true,
-  }) => {
-    if (registros.length === 0) {
-      return (
-        <div className="empty-state">
-          <ClipboardList />
-          <p>No se encontraron inscripciones.</p>
-        </div>
-      );
-    }
-
-    return (
-      <div className="table-container">
-        <table className="registrations-table">
-          <thead>
-            <tr>
-              <th>Visitante</th>
-              <th>Tipo de visitante</th>
-              <th>Celular</th>
-              <th>Distrito</th>
-              <th>Estado</th>
-              {mostrarAcciones && <th>Acciones</th>}
-            </tr>
-          </thead>
-
-          <tbody>
-            {registros.map((item) => (
-              <tr key={item.id}>
-                <td>
-                  <div className="visitor-cell">
-                    <div className="visitor-avatar">
-                      {obtenerIniciales(item.nombre)}
-                    </div>
-
-                    <div>
-                      <strong>{item.nombre}</strong>
-                      <small>
-                        {item.correo || "Sin correo registrado"}
-                      </small>
-                    </div>
-                  </div>
-                </td>
-
-                <td>{item.tipo_visitante || "—"}</td>
-                <td>{item.celular || "—"}</td>
-                <td>{item.distrito || "—"}</td>
-
-                <td>
-                  <EstadoBadge estado={item.estado} />
-                </td>
-
-                {mostrarAcciones && (
-                  <td>
-                    <div className="table-actions">
-                      <button
-                        type="button"
-                        className="action-button"
-                        title="Ver detalles"
-                        onClick={() => setInscripcionSeleccionada(item)}
-                      >
-                        <Eye />
-                      </button>
-
-                      <select
-                        aria-label={`Cambiar estado de ${item.nombre}`}
-                        value={item.estado || "Pendiente"}
-                        disabled={actualizandoEstado === item.id}
-                        onChange={(e) =>
-                          cambiarEstado(item.id, e.target.value)
-                        }
-                        style={{
-                          width: "118px",
-                          minHeight: "33px",
-                          padding: "0 7px",
-                          color: "#53677e",
-                          background: "#fff",
-                          border: "1px solid #e7edf4",
-                          borderRadius: "8px",
-                          fontSize: "10px",
-                        }}
-                      >
-                        {ESTADOS.map((estado) => (
-                          <option key={estado} value={estado}>
-                            {estado}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  };
-
-  // ---------------------------------------------------
-  // SECCIÓN: RESUMEN GENERAL
-  // ---------------------------------------------------
-
   const renderResumen = () => (
     <>
-      <div className="dashboard-header">
-        <div className="dashboard-welcome">
+      <section className="dashboard-welcome">
+        <div>
+          <span className="eyebrow">OPEN DAY 2026</span>
           <h1>Resumen general</h1>
-          <p>
-            Hola, {nombreAdministrador}. Aquí tienes el estado de las
-            inscripciones del Open Day.
-          </p>
+          <p>Consulta y administra las inscripciones del evento.</p>
         </div>
 
-        <div className="dashboard-header-actions">
-          <div className="dashboard-date">
-            <CalendarDays
-              size={15}
-              style={{ marginRight: 7, verticalAlign: "middle" }}
-            />
-            {fechaHoy}
-          </div>
-
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => cargarDatos(false)}
-            disabled={actualizando}
-          >
-            <RefreshCw
-              size={15}
-              className={actualizando ? "refresh-spinning" : ""}
-            />
-            Actualizar
-          </button>
+        <div className="dashboard-date">
+          <CalendarDays size={17} />
+          <span>{fechaActual}</span>
         </div>
-      </div>
+      </section>
 
-      <div className="dashboard-stats">
-        <div className="stat-card total">
-          <div className="stat-card-header">
-            <span className="stat-card-title">Total de inscritos</span>
-            <div className="stat-card-icon"><Users /></div>
+      <section className="dashboard-stats">
+        <article className="stat-card">
+          <div className="stat-card-top">
+            <span className="stat-card-title">Total de inscripciones</span>
+            <span className="stat-card-icon blue">
+              <Users size={21} />
+            </span>
           </div>
           <strong className="stat-card-value">{estadisticas.total}</strong>
-          <span className="stat-card-description">
-            Inscripciones registradas
-          </span>
-        </div>
+          <span className="stat-card-description">Registros recibidos</span>
+        </article>
 
-        <div className="stat-card pending">
-          <div className="stat-card-header">
+        <article className="stat-card">
+          <div className="stat-card-top">
             <span className="stat-card-title">Pendientes</span>
-            <div className="stat-card-icon"><Clock3 /></div>
+            <span className="stat-card-icon orange">
+              <Clock3 size={21} />
+            </span>
           </div>
-          <strong className="stat-card-value">{estadisticas.pendientes}</strong>
-          <span className="stat-card-description">
-            Por revisar o confirmar
-          </span>
-        </div>
+          <strong className="stat-card-value">
+            {estadisticas.pendientes}
+          </strong>
+          <span className="stat-card-description">Por confirmar</span>
+        </article>
 
-        <div className="stat-card confirmed">
-          <div className="stat-card-header">
+        <article className="stat-card">
+          <div className="stat-card-top">
             <span className="stat-card-title">Confirmadas</span>
-            <div className="stat-card-icon"><CircleCheck /></div>
+            <span className="stat-card-icon green">
+              <CircleCheck size={21} />
+            </span>
           </div>
-          <strong className="stat-card-value">{estadisticas.confirmadas}</strong>
+          <strong className="stat-card-value">
+            {estadisticas.confirmadas}
+          </strong>
           <span className="stat-card-description">
             Inscripciones confirmadas
           </span>
-        </div>
+        </article>
 
-        <div className="stat-card cancelled">
-          <div className="stat-card-header">
+        <article className="stat-card">
+          <div className="stat-card-top">
             <span className="stat-card-title">Canceladas</span>
-            <div className="stat-card-icon"><CircleX /></div>
+            <span className="stat-card-icon red">
+              <CircleX size={21} />
+            </span>
           </div>
-          <strong className="stat-card-value">{estadisticas.canceladas}</strong>
+          <strong className="stat-card-value">
+            {estadisticas.canceladas}
+          </strong>
           <span className="stat-card-description">
             Inscripciones canceladas
           </span>
-        </div>
-      </div>
+        </article>
+      </section>
 
-      <div className="dashboard-middle">
-        <section className="dashboard-panel">
+      <section className="dashboard-middle">
+        <article className="dashboard-panel">
           <div className="panel-header">
             <div>
-              <h2>Tipos de visitantes</h2>
-              <p>Distribución de las personas inscritas</p>
+              <h2>Estado de inscripciones</h2>
+              <p>Distribución de los registros actuales</p>
             </div>
-            <UsersRound size={19} color="#7790a8" />
+            <ChartNoAxesCombined size={21} />
           </div>
 
-          {tiposVisitantes.length > 0 ? (
-            <div className="report-list">
-              {tiposVisitantes.map((item) => (
-                <div className="report-item" key={item.nombre}>
-                  <div className="report-item-header">
-                    <span>{item.nombre}</span>
-                    <strong>
-                      {item.cantidad} ({Math.round(item.porcentaje)}%)
-                    </strong>
-                  </div>
+          <div className="completion-summary">
+            <div className="completion-number">
+              <strong>{porcentajeConfirmadas}%</strong>
+              <span>Confirmadas</span>
+            </div>
 
+            <div className="completion-progress">
+              <div
+                className="completion-progress-bar"
+                style={{ width: `${porcentajeConfirmadas}%` }}
+              />
+            </div>
+
+            <div className="completion-details">
+              <span>
+                <i className="completion-dot confirmed-dot" />
+                Confirmadas ({estadisticas.confirmadas})
+              </span>
+              <span>
+                <i className="completion-dot pending-dot" />
+                Pendientes ({estadisticas.pendientes})
+              </span>
+              <span>
+                <i className="completion-dot cancelled-dot" />
+                Canceladas ({estadisticas.canceladas})
+              </span>
+            </div>
+          </div>
+        </article>
+
+        <article className="dashboard-panel">
+          <div className="panel-header">
+            <div>
+              <h2>Visitantes por tipo</h2>
+              <p>Clasificación de los participantes</p>
+            </div>
+            <GraduationCap size={21} />
+          </div>
+
+          <div className="report-list">
+            {reportePorTipo.length ? (
+              reportePorTipo.slice(0, 5).map((item) => (
+                <div className="report-item" key={item.tipo}>
+                  <div className="report-item-header">
+                    <span>{item.tipo}</span>
+                    <strong>{item.cantidad}</strong>
+                  </div>
                   <div className="report-progress">
                     <div
                       className="report-progress-bar"
-                      style={{ width: `${item.porcentaje}%` }}
+                      style={{
+                        width: `${
+                          estadisticas.total
+                            ? (item.cantidad / estadisticas.total) * 100
+                            : 0
+                        }%`,
+                      }}
                     />
                   </div>
                 </div>
-              ))}
-            </div>
-          ) : (
-            <div className="empty-state">
-              Aún no hay visitantes registrados.
-            </div>
-          )}
-        </section>
+              ))
+            ) : (
+              <p className="empty-state">Todavía no hay registros.</p>
+            )}
+          </div>
+        </article>
+      </section>
 
-        <section className="dashboard-panel">
-          <div className="panel-header">
-            <div>
-              <h2>Actividad de los últimos 7 días</h2>
-              <p>Nuevas inscripciones por día</p>
-            </div>
-            <ChartNoAxesCombined size={19} color="#7790a8" />
+      <section className="dashboard-panel registrations-panel">
+        <div className="panel-header">
+          <div>
+            <h2>Últimas inscripciones</h2>
+            <p>Los registros más recientes del evento</p>
           </div>
 
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-end",
-              justifyContent: "space-around",
-              gap: 12,
-              minHeight: 155,
-              paddingTop: 15,
-            }}
+          <button
+            className="text-button"
+            onClick={() => setSeccion("inscripciones")}
           >
-            {actividadSemanal.map((dia) => (
-              <div
-                key={dia.fecha}
-                style={{
-                  display: "flex",
-                  flex: 1,
-                  flexDirection: "column",
-                  alignItems: "center",
-                  gap: 8,
-                  height: 145,
-                  justifyContent: "flex-end",
-                }}
-              >
-                <strong style={{ color: "#52677e", fontSize: 11 }}>
-                  {dia.cantidad}
-                </strong>
+            Ver todas
+          </button>
+        </div>
 
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "flex-end",
-                    width: "100%",
-                    height: 95,
-                    background: "#f1f5f9",
-                    borderRadius: "8px 8px 3px 3px",
-                    overflow: "hidden",
-                  }}
-                >
-                  <div
-                    style={{
-                      width: "100%",
-                      height: `${
-                        dia.cantidad === 0
-                          ? 3
-                          : (dia.cantidad / maxActividad) * 100
-                      }%`,
-                      minHeight: 3,
-                      background:
-                        "linear-gradient(180deg, #70b4e2, #246da7)",
-                      borderRadius: "8px 8px 0 0",
-                      transition: "height .3s ease",
-                    }}
-                  />
+        {inscripciones.length ? (
+          <div className="recent-list">
+            {inscripciones.slice(0, 5).map((item) => (
+              <div className="recent-item" key={item.id}>
+                <div className="visitor-avatar">
+                  {obtenerIniciales(item.nombre)}
+                </div>
+
+                <div className="recent-info">
+                  <strong>{item.nombre || "Visitante"}</strong>
+                  <span>
+                    {item.tipo_visitante || "Sin tipo"} ·{" "}
+                    {formatearFecha(item.fecha_registro)}
+                  </span>
                 </div>
 
                 <span
-                  style={{
-                    color: "#8b9bad",
-                    fontSize: 10,
-                    textTransform: "capitalize",
-                  }}
+                  className={`registration-status ${claseEstado(item.estado)}`}
                 >
-                  {dia.nombre}
+                  {item.estado || "Pendiente"}
                 </span>
               </div>
             ))}
           </div>
-        </section>
-      </div>
-
-      <section className="registrations-panel">
-        <div className="panel-header">
-          <div>
-            <h2>Últimas inscripciones</h2>
-            <p>Los cinco registros más recientes</p>
-          </div>
-
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => cambiarSeccion("inscripciones")}
-          >
-            Ver todas
-            <ChevronRight size={15} />
-          </button>
-        </div>
-
-        <TablaInscripciones
-          registros={ultimasInscripciones}
-          mostrarAcciones={false}
-        />
+        ) : (
+          <p className="empty-state">No hay inscripciones registradas.</p>
+        )}
       </section>
-
-      <div className="event-banner">
-        <div>
-          <h2>Open Day 2026</h2>
-          <p>
-            Administra las inscripciones, revisa la información de
-            los visitantes y realiza el seguimiento de cada registro
-            desde este panel.
-          </p>
-        </div>
-
-        <GraduationCap size={48} color="rgba(255,255,255,.85)" />
-      </div>
     </>
   );
 
-  // ---------------------------------------------------
-  // SECCIÓN: INSCRIPCIONES
-  // ---------------------------------------------------
+  // =====================================================
+  // INSCRIPCIONES
+  // =====================================================
 
   const renderInscripciones = () => (
     <>
-      <div className="dashboard-header">
-        <div className="dashboard-welcome">
+      <section className="dashboard-welcome">
+        <div>
+          <span className="eyebrow">GESTIÓN DE REGISTROS</span>
           <h1>Inscripciones</h1>
-          <p>
-            Consulta, filtra y administra los registros de los visitantes.
-          </p>
+          <p>Administra, consulta y actualiza los registros del evento.</p>
         </div>
 
-        <div className="dashboard-header-actions">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => cargarDatos(false)}
-            disabled={actualizando}
-          >
-            <RefreshCw
-              size={15}
-              className={actualizando ? "refresh-spinning" : ""}
-            />
-            Actualizar
-          </button>
+        <button
+          className="btn-primary"
+          onClick={exportarCSV}
+          disabled={!inscripcionesFiltradas.length}
+        >
+          <Download size={17} />
+          Exportar CSV
+        </button>
+      </section>
 
-          <button
-            type="button"
-            className="btn-export"
-            onClick={exportarPDF}
-          >
-            <Download size={16} />
-            Exportar PDF
-          </button>
-        </div>
-      </div>
-
-      <div className="dashboard-stats">
-        <div className="stat-card total">
-          <div className="stat-card-header">
-            <span className="stat-card-title">Total de inscritos</span>
-            <div className="stat-card-icon"><Users /></div>
-          </div>
-          <strong className="stat-card-value">{estadisticas.total}</strong>
-          <span className="stat-card-description">Registros en el sistema</span>
-        </div>
-
-        <div className="stat-card pending">
-          <div className="stat-card-header">
-            <span className="stat-card-title">Pendientes</span>
-            <div className="stat-card-icon"><Clock3 /></div>
-          </div>
-          <strong className="stat-card-value">{estadisticas.pendientes}</strong>
-          <span className="stat-card-description">Por confirmar</span>
-        </div>
-
-        <div className="stat-card confirmed">
-          <div className="stat-card-header">
-            <span className="stat-card-title">Confirmadas</span>
-            <div className="stat-card-icon"><CircleCheck /></div>
-          </div>
-          <strong className="stat-card-value">{estadisticas.confirmadas}</strong>
-          <span className="stat-card-description">
-            Confirmadas correctamente
-          </span>
-        </div>
-
-        <div className="stat-card cancelled">
-          <div className="stat-card-header">
-            <span className="stat-card-title">Canceladas</span>
-            <div className="stat-card-icon"><CircleX /></div>
-          </div>
-          <strong className="stat-card-value">{estadisticas.canceladas}</strong>
-          <span className="stat-card-description">Registros cancelados</span>
-        </div>
-      </div>
-
-      <section className="registrations-panel">
+      <section className="dashboard-panel registrations-panel">
         <div className="registrations-header">
           <div>
-            <h2>
-              Registro de visitantes{" "}
-              <span className="registration-count">
-                {inscripcionesFiltradas.length}
-              </span>
-            </h2>
-            <p style={{ margin: "6px 0 0", color: "#718096", fontSize: 11 }}>
-              Listado completo de personas inscritas al Open Day.
-            </p>
+            <h2>Listado de visitantes</h2>
+            <p>{inscripcionesFiltradas.length} registros encontrados</p>
           </div>
         </div>
 
         <div className="registrations-toolbar">
           <div className="search-box">
-            <Search
-              size={17}
-              color="#91a1b3"
-              style={{
-                position: "absolute",
-                top: 13,
-                left: 13,
-                pointerEvents: "none",
-              }}
-            />
+            <Search size={18} />
             <input
               type="search"
-              placeholder="Buscar por nombre, correo, celular..."
+              placeholder="Buscar por nombre, correo, colegio..."
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              style={{ paddingLeft: 40 }}
             />
           </div>
 
           <div className="filter-group">
+            <Filter size={17} />
+
             <select
               value={filtroEstado}
               onChange={(e) => setFiltroEstado(e.target.value)}
-              aria-label="Filtrar por estado"
             >
               <option value="Todos">Todos los estados</option>
               {ESTADOS.map((estado) => (
@@ -1174,87 +803,140 @@ function Dashboard() {
                 </option>
               ))}
             </select>
-          </div>
 
-          <div className="filter-group">
             <select
               value={filtroTipo}
               onChange={(e) => setFiltroTipo(e.target.value)}
-              aria-label="Filtrar por tipo de visitante"
             >
-              <option value="Todos">Todos los visitantes</option>
-              <option value="Estudiante">Estudiante</option>
-              <option value="Padre o madre">Padre o madre</option>
-              <option value="Tutor">Tutor</option>
-              <option value="Otro familiar">Otro familiar</option>
-            </select>
-          </div>
-
-          <div className="filter-group">
-            <select
-              value={filtroDistrito}
-              onChange={(e) => setFiltroDistrito(e.target.value)}
-              aria-label="Filtrar por distrito"
-            >
-              <option value="Todos">Todos los distritos</option>
-              {opcionesDistritos.map((distrito) => (
-                <option key={distrito} value={distrito}>
-                  {distrito}
+              <option value="Todos">Todos los tipos</option>
+              {tiposVisitante.map((tipo) => (
+                <option key={tipo} value={tipo}>
+                  {tipo}
                 </option>
               ))}
             </select>
           </div>
-
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={limpiarFiltros}
-            title="Limpiar filtros"
-          >
-            <Filter size={15} />
-            Limpiar
-          </button>
         </div>
 
-        <TablaInscripciones registros={inscripcionesPaginadas} />
+        <div className="table-container">
+          <table className="registrations-table">
+            <thead>
+              <tr>
+                <th>Visitante</th>
+                <th>Tipo</th>
+                <th>Contacto</th>
+                <th>Distrito</th>
+                <th>Fecha</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {inscripcionesPaginadas.length ? (
+                inscripcionesPaginadas.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <div className="visitor-cell">
+                        <div className="visitor-avatar">
+                          {obtenerIniciales(item.nombre)}
+                        </div>
+                        <div>
+                          <strong>{item.nombre || "Sin nombre"}</strong>
+                          <span>{item.colegio || "Sin institución"}</span>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td>{item.tipo_visitante || "No especificado"}</td>
+
+                    <td>
+                      <div className="contact-cell">
+                        <span>{item.correo || "Sin correo"}</span>
+                        <span>{item.celular || "Sin celular"}</span>
+                      </div>
+                    </td>
+
+                    <td>{item.distrito || "Sin distrito"}</td>
+
+                    <td>{formatearFecha(item.fecha_registro)}</td>
+
+                    <td>
+                      <span
+                        className={`registration-status ${claseEstado(item.estado)}`}
+                      >
+                        {item.estado || "Pendiente"}
+                      </span>
+                    </td>
+
+                    <td>
+                      <div className="table-actions">
+                        <button
+                          className="action-button"
+                          title="Ver detalles"
+                          onClick={() =>
+                            setInscripcionSeleccionada(item)
+                          }
+                        >
+                          <Eye size={17} />
+                        </button>
+
+                        <button
+                          className="action-button delete-action"
+                          title="Eliminar inscripción"
+                          disabled={eliminandoId !== null}
+                          onClick={() =>
+                            eliminarInscripcion(item.id, item.nombre)
+                          }
+                        >
+                          {Number(eliminandoId) === Number(item.id) ? (
+                            <RefreshCw
+                              size={17}
+                              className="refresh-spinning"
+                            />
+                          ) : (
+                            <Trash2 size={17} />
+                          )}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan="7">
+                    <div className="empty-state">
+                      No se encontraron inscripciones.
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
 
         <div className="pagination-container">
           <span className="pagination-info">
-            Mostrando{" "}
-            {inscripcionesFiltradas.length === 0
-              ? 0
-              : (paginaActual - 1) * ITEMS_PER_PAGE + 1}
-            {" "}a{" "}
-            {Math.min(
-              paginaActual * ITEMS_PER_PAGE,
-              inscripcionesFiltradas.length
-            )}{" "}
-            de {inscripcionesFiltradas.length} registros
+            Página {pagina} de {totalPaginas}
           </span>
 
           <div className="pagination-buttons">
             <button
-              type="button"
-              disabled={paginaActual === 1}
-              onClick={() => setPaginaActual((p) => Math.max(1, p - 1))}
+              disabled={pagina <= 1}
+              onClick={() => setPagina((actual) => actual - 1)}
               aria-label="Página anterior"
             >
-              <ChevronLeft size={15} />
+              <ChevronLeft size={18} />
             </button>
 
-            <button type="button" className="active">
-              {paginaActual}
-            </button>
+            <span className="pagination-current">{pagina}</span>
 
             <button
-              type="button"
-              disabled={paginaActual >= totalPaginas}
-              onClick={() =>
-                setPaginaActual((p) => Math.min(totalPaginas, p + 1))
-              }
+              disabled={pagina >= totalPaginas}
+              onClick={() => setPagina((actual) => actual + 1)}
               aria-label="Página siguiente"
             >
-              <ChevronRight size={15} />
+              <ChevronRight size={18} />
             </button>
           </div>
         </div>
@@ -1262,345 +944,213 @@ function Dashboard() {
     </>
   );
 
-  // ---------------------------------------------------
-  // SECCIÓN: REPORTES
-  // ---------------------------------------------------
+  // =====================================================
+  // REPORTES
+  // =====================================================
 
   const renderReportes = () => (
     <>
-      <div className="dashboard-header">
-        <div className="dashboard-welcome">
+      <section className="dashboard-welcome">
+        <div>
+          <span className="eyebrow">ANÁLISIS DE INFORMACIÓN</span>
           <h1>Reportes</h1>
-          <p>
-            Consulta la distribución de visitantes y el comportamiento
-            de las inscripciones.
-          </p>
+          <p>Consulta la distribución de las inscripciones registradas.</p>
         </div>
 
-        <div className="dashboard-header-actions">
-          <div className="dashboard-date">
-            <CalendarDays
-              size={15}
-              style={{ marginRight: 7, verticalAlign: "middle" }}
-            />
-            {fechaHoy}
-          </div>
-        </div>
-      </div>
+        <button className="btn-primary" onClick={exportarCSV}>
+          <FileSpreadsheet size={17} />
+          Descargar datos
+        </button>
+      </section>
 
-      <div className="dashboard-stats">
-        <div className="stat-card total">
-          <div className="stat-card-header">
-            <span className="stat-card-title">Total registrados</span>
-            <div className="stat-card-icon"><Users /></div>
-          </div>
-          <strong className="stat-card-value">{estadisticas.total}</strong>
-          <span className="stat-card-description">Todos los visitantes</span>
-        </div>
-
-        <div className="stat-card confirmed">
-          <div className="stat-card-header">
-            <span className="stat-card-title">Confirmaciones</span>
-            <div className="stat-card-icon"><CalendarCheck /></div>
-          </div>
-          <strong className="stat-card-value">
-            {estadisticas.confirmadas}
-          </strong>
-          <span className="stat-card-description">
-            Visitantes confirmados
-          </span>
-        </div>
-
-        <div className="stat-card pending">
-          <div className="stat-card-header">
-            <span className="stat-card-title">Pendientes</span>
-            <div className="stat-card-icon"><Clock3 /></div>
-          </div>
-          <strong className="stat-card-value">{estadisticas.pendientes}</strong>
-          <span className="stat-card-description">Por gestionar</span>
-        </div>
-
-        <div className="stat-card cancelled">
-          <div className="stat-card-header">
-            <span className="stat-card-title">Cancelaciones</span>
-            <div className="stat-card-icon"><CircleX /></div>
-          </div>
-          <strong className="stat-card-value">{estadisticas.canceladas}</strong>
-          <span className="stat-card-description">Registros cancelados</span>
-        </div>
-      </div>
-
-      <div className="reports-grid">
-        <section className="report-panel">
+      <section className="reports-grid">
+        <article className="dashboard-panel report-panel">
           <div className="panel-header">
             <div>
-              <h2>Visitantes por tipo</h2>
-              <p>Clasificación de las inscripciones</p>
+              <h2>Inscripciones por tipo</h2>
+              <p>Clasificación de visitantes</p>
             </div>
-            <UsersRound size={19} color="#7790a8" />
+            <GraduationCap size={21} />
           </div>
 
-          {tiposVisitantes.length > 0 ? (
+          {reportePorTipo.length ? (
             <div className="report-list">
-              {tiposVisitantes.map((item) => (
-                <div className="report-item" key={item.nombre}>
+              {reportePorTipo.map((item) => (
+                <div className="report-item" key={item.tipo}>
                   <div className="report-item-header">
-                    <span>{item.nombre}</span>
+                    <span>{item.tipo}</span>
                     <strong>{item.cantidad}</strong>
                   </div>
                   <div className="report-progress">
                     <div
                       className="report-progress-bar"
-                      style={{ width: `${item.porcentaje}%` }}
+                      style={{
+                        width: `${
+                          estadisticas.total
+                            ? (item.cantidad / estadisticas.total) * 100
+                            : 0
+                        }%`,
+                      }}
                     />
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="empty-state">No hay datos disponibles.</div>
+            <p className="empty-state">No hay datos disponibles.</p>
           )}
-        </section>
+        </article>
 
-        {/* REPORTE COMPLETO DE LOS 16 DISTRITOS */}
-        <section className="report-panel">
+        <article className="dashboard-panel report-panel">
           <div className="panel-header">
             <div>
               <h2>Inscripciones por distrito</h2>
-              <p>Distribución de visitantes en Cañete</p>
+              <p>Procedencia de los visitantes</p>
             </div>
-            <MapPin size={19} color="#7790a8" />
+            <MapPin size={21} />
           </div>
 
-          <div className="report-list">
-            {distritosCanete.map((item) => (
-              <div className="report-item" key={item.nombre}>
-                <div className="report-item-header">
-                  <span>{item.nombre}</span>
-                  <strong>
-                    {item.cantidad} ({Math.round(item.porcentaje)}%)
-                  </strong>
+          {reportePorDistrito.length ? (
+            <div className="district-grid">
+              {reportePorDistrito.map((item) => (
+                <div className="district-card" key={item.distrito}>
+                  <span>{item.distrito}</span>
+                  <strong>{item.cantidad}</strong>
                 </div>
-
-                <div className="report-progress">
-                  <div
-                    className="report-progress-bar"
-                    style={{
-                      width: `${item.porcentaje}%`,
-                      minWidth: item.cantidad > 0 ? "3px" : "0",
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="report-panel full-width">
-          <div className="panel-header">
-            <div>
-              <h2>Actividad de los últimos siete días</h2>
-              <p>Cantidad de inscripciones registradas por fecha</p>
+              ))}
             </div>
-            <ChartNoAxesCombined size={19} color="#7790a8" />
-          </div>
-
-          <div className="report-list">
-            {actividadSemanal.map((dia) => (
-              <div className="report-item" key={dia.fecha}>
-                <div className="report-item-header">
-                  <span>{formatearFecha(dia.fecha)}</span>
-                  <strong>
-                    {dia.cantidad}{" "}
-                    {dia.cantidad === 1 ? "registro" : "registros"}
-                  </strong>
-                </div>
-                <div className="report-progress">
-                  <div
-                    className="report-progress-bar"
-                    style={{
-                      width: `${(dia.cantidad / maxActividad) * 100}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-    </>
-  );
-
-  // ---------------------------------------------------
-  // SECCIÓN: CONFIGURACIÓN
-  // ---------------------------------------------------
-
-  const renderConfiguracion = () => (
-    <>
-      <div className="dashboard-header">
-        <div className="dashboard-welcome">
-          <h1>Configuración</h1>
-          <p>
-            Información de la cuenta que administra el panel.
-          </p>
-        </div>
-      </div>
+          ) : (
+            <p className="empty-state">No hay datos disponibles.</p>
+          )}
+        </article>
+      </section>
 
       <section className="dashboard-panel">
         <div className="panel-header">
           <div>
-            <h2>Cuenta administrativa</h2>
-            <p>Datos de la sesión actual</p>
+            <h2>Resumen de estados</h2>
+            <p>Situación actual de las inscripciones</p>
           </div>
-          <ShieldCheck size={21} color="#7790a8" />
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 16,
-            padding: "20px",
-            marginBottom: 24,
-            background: "#f6f9fc",
-            border: "1px solid #e7edf4",
-            borderRadius: 14,
-          }}
-        >
-          <div
-            className="sidebar-avatar"
-            style={{
-              width: 58,
-              height: 58,
-              borderRadius: 16,
-              fontSize: 19,
-            }}
-          >
-            {inicialesAdministrador}
-          </div>
-
-          <div>
-            <strong
-              style={{
-                display: "block",
-                color: "#123f70",
-                fontSize: 16,
-              }}
-            >
-              {nombreAdministrador}
+        <div className="dashboard-stats report-stats">
+          <article className="stat-card">
+            <span className="stat-card-title">Total</span>
+            <strong className="stat-card-value">{estadisticas.total}</strong>
+          </article>
+          <article className="stat-card">
+            <span className="stat-card-title">Pendientes</span>
+            <strong className="stat-card-value">
+              {estadisticas.pendientes}
             </strong>
-            <span
-              style={{
-                display: "block",
-                marginTop: 5,
-                color: "#718096",
-                fontSize: 12,
-              }}
-            >
-              Administrador del sistema
-            </span>
-          </div>
+          </article>
+          <article className="stat-card">
+            <span className="stat-card-title">Confirmadas</span>
+            <strong className="stat-card-value">
+              {estadisticas.confirmadas}
+            </strong>
+          </article>
+          <article className="stat-card">
+            <span className="stat-card-title">Canceladas</span>
+            <strong className="stat-card-value">
+              {estadisticas.canceladas}
+            </strong>
+          </article>
         </div>
+      </section>
+    </>
+  );
 
-        <div className="modal-body">
-          <div className="modal-field">
-            <label>Nombre</label>
-            <p>{nombreAdministrador}</p>
-          </div>
+  // =====================================================
+  // CONFIGURACIÓN
+  // =====================================================
 
-          <div className="modal-field">
-            <label>Correo electrónico</label>
-            <p>{administrador?.correo || "No disponible"}</p>
-          </div>
-
-          <div className="modal-field">
-            <label>Rol</label>
-            <p>Administrador</p>
-          </div>
-
-          <div className="modal-field">
-            <label>Estado de la sesión</label>
-            <p>
-              <span className="registration-status status-confirmada">
-                Activa
-              </span>
-            </p>
-          </div>
+  const renderConfiguracion = () => (
+    <>
+      <section className="dashboard-welcome">
+        <div>
+          <span className="eyebrow">PREFERENCIAS</span>
+          <h1>Configuración</h1>
+          <p>Información de la sesión y del sistema.</p>
         </div>
       </section>
 
-      <section className="dashboard-panel" style={{ marginTop: 20 }}>
-        <div className="panel-header">
-          <div>
-            <h2>Información del evento</h2>
-            <p>Datos generales del Open Day</p>
-          </div>
-          <GraduationCap size={21} color="#7790a8" />
+      <section className="dashboard-panel settings-event-panel">
+        <div className="settings-icon">
+          <Settings size={25} />
         </div>
 
-        <div className="modal-body">
-          <div className="modal-field">
-            <label>Evento</label>
-            <p>Open Day 2026</p>
+        <h2>Open Day 2026</h2>
+        <p>Panel administrativo de gestión de inscripciones.</p>
+
+        <div className="connection-information">
+          <div>
+            <span>Servicio</span>
+            <strong>API del sistema</strong>
+          </div>
+          <span className="connection-status">
+            <i />
+            Conectado
+          </span>
+        </div>
+
+        <div className="admin-profile">
+          <div className="admin-profile-avatar">
+            <UserRound size={25} />
           </div>
 
-          <div className="modal-field">
-            <label>Institución</label>
-            <p>Valle Grande</p>
-          </div>
-
-          <div className="modal-field">
-            <label>Plataforma</label>
-            <p>Sistema de inscripciones</p>
-          </div>
-
-          <div className="modal-field">
-            <label>Base de datos</label>
-            <p>MySQL</p>
+          <div>
+            <strong>
+              {typeof administrador === "string"
+                ? administrador
+                : administrador?.nombre || "Administrador"}
+            </strong>
+            <span>Sesión administrativa</span>
           </div>
         </div>
       </section>
     </>
   );
 
-  // ---------------------------------------------------
-  // VISTA PRINCIPAL
-  // ---------------------------------------------------
-
-  if (cargando) {
-    return (
-      <div className="dashboard-loading">
-        <div className="loading-spinner" />
-        Cargando información del panel...
-      </div>
-    );
-  }
+  // =====================================================
+  // RENDER PRINCIPAL
+  // =====================================================
 
   return (
     <div className="dashboard-page">
-      {/* MENÚ LATERAL */}
-      <aside className="dashboard-sidebar">
+      <aside className={`dashboard-sidebar ${menuMovil ? "open" : ""}`}>
         <div className="sidebar-logo">
-          <img
-            src="/images/logo-valle-grande.png"
-            alt="Valle Grande"
-          />
+          <div className="sidebar-logo-mark">VG</div>
+          <div>
+            <strong>VALLE GRANDE</strong>
+            <span>OPEN DAY 2026</span>
+          </div>
+
+          <button
+            className="sidebar-mobile-close"
+            onClick={() => setMenuMovil(false)}
+            aria-label="Cerrar menú"
+          >
+            <X size={20} />
+          </button>
         </div>
 
-        <p className="sidebar-label">MENÚ PRINCIPAL</p>
+        <div className="sidebar-label">MENÚ PRINCIPAL</div>
 
         <nav className="sidebar-menu">
-          {MENU_ITEMS.map((item) => {
+          {MENU.map((item) => {
             const Icono = item.icon;
 
             return (
               <button
                 key={item.id}
-                type="button"
-                className={
-                  seccionActiva === item.id ? "active" : ""
-                }
-                onClick={() => cambiarSeccion(item.id)}
+                className={seccion === item.id ? "active" : ""}
+                onClick={() => {
+                  setSeccion(item.id);
+                  setMenuMovil(false);
+                  setError("");
+                  setMensaje("");
+                }}
               >
                 <Icono size={19} />
                 <span>{item.label}</span>
@@ -1612,167 +1162,270 @@ function Dashboard() {
         <div className="sidebar-bottom">
           <div className="sidebar-user">
             <div className="sidebar-avatar">
-              {inicialesAdministrador}
+              <UserRound size={19} />
             </div>
-
             <div className="sidebar-user-info">
-              <strong>{nombreAdministrador}</strong>
+              <strong>
+                {typeof administrador === "string"
+                  ? administrador
+                  : administrador?.nombre || "Administrador"}
+              </strong>
               <span>Administrador</span>
             </div>
           </div>
 
-          <button
-            type="button"
-            className="sidebar-logout"
-            onClick={cerrarSesion}
-          >
-            <LogOut size={16} />
-            Cerrar sesión
+          <button className="sidebar-logout" onClick={cerrarSesion}>
+            <LogOut size={18} />
+            <span>Cerrar sesión</span>
           </button>
         </div>
       </aside>
 
-      {/* CONTENIDO */}
+      {menuMovil && (
+        <button
+          className="sidebar-backdrop"
+          onClick={() => setMenuMovil(false)}
+          aria-label="Cerrar menú"
+        />
+      )}
+
       <main className="dashboard-main">
+        <header className="dashboard-header">
+          <div className="dashboard-header-left">
+            <button
+              className="mobile-menu-button"
+              onClick={() => setMenuMovil(true)}
+              aria-label="Abrir menú"
+            >
+              <Menu size={22} />
+            </button>
+
+            <div>
+              <span className="header-breadcrumb">
+                Administración / {tituloSeccion}
+              </span>
+              <strong>{tituloSeccion}</strong>
+            </div>
+          </div>
+
+          <div className="dashboard-header-actions">
+            <span className="header-admin">
+              <span className="header-admin-dot" />
+              Sistema administrativo
+            </span>
+
+            <button
+              className={`refresh-button ${cargando ? "refresh-spinning" : ""}`}
+              onClick={() => cargarDatos()}
+              disabled={cargando}
+              title="Actualizar información"
+            >
+              <RefreshCw size={18} />
+            </button>
+          </div>
+        </header>
+
         <div className="dashboard-content">
           {error && (
             <div className="dashboard-error">
-              {error}
+              <CircleX size={18} />
+              <span>{error}</span>
+              <button onClick={() => setError("")} aria-label="Cerrar">
+                <X size={17} />
+              </button>
             </div>
           )}
 
           {mensaje && (
             <div className="dashboard-success">
-              {mensaje}
+              <CircleCheck size={18} />
+              <span>{mensaje}</span>
+              <button onClick={() => setMensaje("")} aria-label="Cerrar">
+                <X size={17} />
+              </button>
             </div>
           )}
 
-          {seccionActiva === "resumen" && renderResumen()}
-
-          {seccionActiva === "inscripciones" &&
-            renderInscripciones()}
-
-          {seccionActiva === "reportes" && renderReportes()}
-
-          {seccionActiva === "configuracion" &&
-            renderConfiguracion()}
+          {cargando ? (
+            <div className="dashboard-loading">
+              <div className="loading-spinner" />
+              <strong>Cargando información</strong>
+              <span>Estamos preparando el panel administrativo.</span>
+            </div>
+          ) : (
+            <>
+              {seccion === "resumen" && renderResumen()}
+              {seccion === "inscripciones" && renderInscripciones()}
+              {seccion === "reportes" && renderReportes()}
+              {seccion === "configuracion" && renderConfiguracion()}
+            </>
+          )}
         </div>
       </main>
 
-      {/* MODAL DE DETALLES */}
+      {/* =====================================================
+          MODAL DE DETALLES
+      ===================================================== */}
+
       {inscripcionSeleccionada && (
         <div
           className="modal-overlay"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setInscripcionSeleccionada(null);
-            }
-          }}
+          onClick={() => setInscripcionSeleccionada(null)}
         >
-          <div
+          <section
             className="modal-content"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="modal-inscripcion-title"
+            onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
               <div>
-                <h2 id="modal-inscripcion-title">
-                  Detalle de inscripción
-                </h2>
-                <p
-                  style={{
-                    margin: "5px 0 0",
-                    color: "#718096",
-                    fontSize: 11,
-                  }}
-                >
-                  Información registrada del visitante
-                </p>
+                <span className="eyebrow">REGISTRO DE VISITANTE</span>
+                <h2>Detalles de inscripción</h2>
               </div>
 
               <button
-                type="button"
                 className="modal-close"
                 onClick={() => setInscripcionSeleccionada(null)}
-                aria-label="Cerrar"
+                aria-label="Cerrar modal"
               >
-                <X size={19} />
+                <X size={20} />
               </button>
             </div>
 
             <div className="modal-body">
-              <div className="modal-field full">
-                <label>Nombre completo</label>
-                <p>{inscripcionSeleccionada.nombre || "—"}</p>
+              <div className="modal-visitor-heading">
+                <div className="modal-visitor-avatar">
+                  {obtenerIniciales(inscripcionSeleccionada.nombre)}
+                </div>
+                <div>
+                  <h3>{inscripcionSeleccionada.nombre}</h3>
+                  <span>
+                    {inscripcionSeleccionada.tipo_visitante || "Visitante"}
+                  </span>
+                </div>
               </div>
 
-              <div className="modal-field">
-                <label>Tipo de visitante</label>
-                <p>{inscripcionSeleccionada.tipo_visitante || "—"}</p>
+              <div className="modal-fields">
+                <div className="modal-field">
+                  <Mail size={17} />
+                  <div>
+                    <span>Correo electrónico</span>
+                    <strong>
+                      {inscripcionSeleccionada.correo || "No registrado"}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="modal-field">
+                  <Phone size={17} />
+                  <div>
+                    <span>Celular</span>
+                    <strong>
+                      {inscripcionSeleccionada.celular || "No registrado"}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="modal-field">
+                  <Building2 size={17} />
+                  <div>
+                    <span>Institución educativa</span>
+                    <strong>
+                      {inscripcionSeleccionada.colegio || "No registrado"}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="modal-field">
+                  <GraduationCap size={17} />
+                  <div>
+                    <span>Grado</span>
+                    <strong>
+                      {inscripcionSeleccionada.grado || "No registrado"}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="modal-field">
+                  <MapPin size={17} />
+                  <div>
+                    <span>Distrito</span>
+                    <strong>
+                      {inscripcionSeleccionada.distrito || "No registrado"}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="modal-field">
+                  <Users size={17} />
+                  <div>
+                    <span>Número de asistentes</span>
+                    <strong>
+                      {inscripcionSeleccionada.asistentes ?? 0}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="modal-field">
+                  <CalendarDays size={17} />
+                  <div>
+                    <span>Fecha de registro</span>
+                    <strong>
+                      {formatearFechaCompleta(
+                        inscripcionSeleccionada.fecha_registro
+                      )}
+                    </strong>
+                  </div>
+                </div>
               </div>
 
-              <div className="modal-field">
-                <label>Celular</label>
-                <p>{inscripcionSeleccionada.celular || "—"}</p>
+              <div className="modal-status-section">
+                <label htmlFor="estado-inscripcion">
+                  Estado de la inscripción
+                </label>
+
+                <select
+                  id="estado-inscripcion"
+                  value={inscripcionSeleccionada.estado || "Pendiente"}
+                  disabled={actualizando}
+                  onChange={(e) =>
+                    cambiarEstado(
+                      inscripcionSeleccionada.id,
+                      e.target.value
+                    )
+                  }
+                >
+                  {ESTADOS.map((estado) => (
+                    <option key={estado} value={estado}>
+                      {estado}
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              <div className="modal-field full">
-                <label>Correo electrónico</label>
-                <p>
-                  {inscripcionSeleccionada.correo || "No registrado"}
-                </p>
-              </div>
-
-              <div className="modal-field">
-                <label>Colegio</label>
-                <p>{inscripcionSeleccionada.colegio || "—"}</p>
-              </div>
-
-              <div className="modal-field">
-                <label>Grado</label>
-                <p>{inscripcionSeleccionada.grado || "—"}</p>
-              </div>
-
-              <div className="modal-field">
-                <label>Distrito</label>
-                <p>{inscripcionSeleccionada.distrito || "—"}</p>
-              </div>
-
-              <div className="modal-field">
-                <label>Número de asistentes</label>
-                <p>{inscripcionSeleccionada.asistentes || "—"}</p>
-              </div>
-
-              <div className="modal-field">
-                <label>Fecha de registro</label>
-                <p>
-                  {formatearFechaCompleta(
-                    inscripcionSeleccionada.fecha_registro
-                  )}
-                </p>
-              </div>
-
-              <div className="modal-field">
-                <label>Estado actual</label>
-                <p>
-                  <EstadoBadge
-                    estado={inscripcionSeleccionada.estado}
-                  />
-                </p>
-              </div>
+              <button
+                className="modal-delete-button"
+                disabled={eliminandoId !== null}
+                onClick={() =>
+                  eliminarInscripcion(
+                    inscripcionSeleccionada.id,
+                    inscripcionSeleccionada.nombre
+                  )
+                }
+              >
+                <Trash2 size={17} />
+                Eliminar inscripción
+              </button>
             </div>
 
             <div className="modal-footer">
               <button
-                type="button"
                 className="btn-secondary"
                 onClick={() => setInscripcionSeleccionada(null)}
               >
                 Cerrar
               </button>
             </div>
-          </div>
+          </section>
         </div>
       )}
     </div>

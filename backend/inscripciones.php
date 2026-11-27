@@ -3,14 +3,20 @@
 ob_start();
 
 header("Content-Type: application/json; charset=UTF-8");
+<<<<<<< HEAD
+=======
+header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
+header("Access-Control-Allow-Headers: Content-Type, Authorization");
+header("Access-Control-Allow-Credentials: true");
+>>>>>>> 97bdd79a15d9856408608ac2501d87467be32ca4
 header("Vary: Origin");
 
 $origin = $_SERVER["HTTP_ORIGIN"] ?? "";
 
-$allowedOrigins = [
-    "http://localhost:5173"
-];
+$frontendUrls = getenv("FRONTEND_URLS")
+    ?: "http://localhost:5173";
 
+<<<<<<< HEAD
 $frontendUrls = getenv("FRONTEND_URLS") ?: "";
 
 foreach (explode(",", $frontendUrls) as $url) {
@@ -20,10 +26,29 @@ foreach (explode(",", $frontendUrls) as $url) {
         $allowedOrigins[] = $url;
     }
 }
+=======
+$allowedOrigins = array_map(
+    "trim",
+    explode(",", $frontendUrls)
+);
+
+$allowedOrigins = array_map(
+    fn($url) => rtrim($url, "/"),
+    $allowedOrigins
+);
+
+$allowedOrigins[] = "http://localhost:5173";
+>>>>>>> 97bdd79a15d9856408608ac2501d87467be32ca4
 
 if (in_array($origin, $allowedOrigins, true)) {
     header("Access-Control-Allow-Origin: " . $origin);
-    header("Access-Control-Allow-Credentials: true");
+} elseif ($origin !== "") {
+    http_response_code(403);
+    echo json_encode([
+        "success" => false,
+        "message" => "Origen no autorizado."
+    ]);
+    exit;
 }
 
 header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
@@ -48,7 +73,11 @@ function responder(
 }
 
 // =============================================
+<<<<<<< HEAD
 // 1. CORS PREFLIGHT
+=======
+// 2. SOLICITUD OPTIONS
+>>>>>>> 97bdd79a15d9856408608ac2501d87467be32ca4
 // =============================================
 
 if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
@@ -57,7 +86,28 @@ if ($_SERVER["REQUEST_METHOD"] === "OPTIONS") {
 }
 
 // =============================================
+<<<<<<< HEAD
 // 2. MÉTODOS PERMITIDOS
+=======
+// 3. SESIÓN ADMINISTRATIVA
+// =============================================
+
+if (session_status() === PHP_SESSION_NONE) {
+
+    session_set_cookie_params([
+        "lifetime" => 0,
+        "path" => "/",
+        "secure" => true,
+        "httponly" => true,
+        "samesite" => "None"
+    ]);
+
+    session_start();
+}
+
+// =============================================
+// 4. CONEXIÓN A BASE DE DATOS
+>>>>>>> 97bdd79a15d9856408608ac2501d87467be32ca4
 // =============================================
 
 $metodo = $_SERVER["REQUEST_METHOD"];
@@ -82,12 +132,14 @@ try {
     $conexion = $db->connect();
 
     // =============================================
+<<<<<<< HEAD
     // 4. CONSULTA ADMINISTRATIVA
+=======
+    // 5. GET - CONSULTAR INSCRIPCIONES
+>>>>>>> 97bdd79a15d9856408608ac2501d87467be32ca4
     // =============================================
 
     if ($metodo === "GET") {
-
-        session_start();
 
         if (!isset($_SESSION["administrador"])) {
             responder(401, [
@@ -112,11 +164,16 @@ try {
     }
 
     // =============================================
+<<<<<<< HEAD
     // 5. RECIBIR JSON
+=======
+    // 6. POST - REGISTRAR INSCRIPCIÓN
+>>>>>>> 97bdd79a15d9856408608ac2501d87467be32ca4
     // =============================================
 
     $contenido = file_get_contents("php://input");
 
+<<<<<<< HEAD
     $data = json_decode($contenido, true);
 
     if (!is_array($data) || json_last_error() !== JSON_ERROR_NONE) {
@@ -125,6 +182,10 @@ try {
             "message" => "Los datos enviados no tienen un formato JSON válido."
         ]);
     }
+=======
+        $contenido = file_get_contents("php://input");
+        $data = json_decode($contenido, true);
+>>>>>>> 97bdd79a15d9856408608ac2501d87467be32ca4
 
     // =============================================
     // 6. NORMALIZAR DATOS
@@ -258,6 +319,7 @@ try {
             ]);
         }
 
+<<<<<<< HEAD
     } else {
         $colegio = "";
         $grado = "";
@@ -266,6 +328,10 @@ try {
     // =============================================
     // 13. VALIDAR ASISTENTES
     // =============================================
+=======
+        $nombres = trim($data["nombres"] ?? "");
+        $apellidos = trim($data["apellidos"] ?? "");
+>>>>>>> 97bdd79a15d9856408608ac2501d87467be32ca4
 
     $asistentesPermitidos = [
         "1",
@@ -384,10 +450,256 @@ try {
         throw new RuntimeException(
             "No se pudo recuperar la inscripción recién creada."
         );
+<<<<<<< HEAD
     }
 
     // =============================================
     // 17. GOOGLE SHEETS
+=======
+
+        $celular = trim($data["celular"] ?? "");
+        $correo = trim($data["correo"] ?? "");
+
+        $colegio = trim($data["colegio"] ?? "");
+        $grado = trim($data["grado"] ?? "");
+
+        $departamento = trim($data["departamento"] ?? "");
+        $provincia = trim($data["provincia"] ?? "");
+        $distrito = trim($data["distrito"] ?? "");
+
+        $asistentes = trim((string)($data["asistentes"] ?? ""));
+
+        // =============================================
+        // VALIDAR CAMPOS OBLIGATORIOS
+        // =============================================
+
+        $camposObligatorios = [
+            "nombres" => $nombres,
+            "apellidos" => $apellidos,
+            "tipo de visitante" => $tipoVisitante,
+            "celular" => $celular,
+            "distrito" => $distrito,
+            "cantidad de asistentes" => $asistentes
+        ];
+
+        foreach ($camposObligatorios as $campo => $valor) {
+
+            if ($valor === "") {
+                http_response_code(400);
+
+                echo json_encode([
+                    "success" => false,
+                    "message" => "El campo {$campo} es obligatorio."
+                ]);
+
+                exit;
+            }
+        }
+
+        // =============================================
+        // VALIDAR NOMBRE
+        // =============================================
+
+        $nombreCompleto = $nombres . " " . $apellidos;
+
+        if (mb_strlen($nombreCompleto) > 150) {
+            http_response_code(400);
+
+            echo json_encode([
+                "success" => false,
+                "message" => "El nombre completo supera los 150 caracteres."
+            ]);
+
+            exit;
+        }
+
+        // =============================================
+        // VALIDAR TIPO DE VISITANTE
+        // =============================================
+
+        $tiposPermitidos = [
+            "Estudiante",
+            "Padre o madre",
+            "Tutor",
+            "Otro familiar"
+        ];
+
+        if (!in_array($tipoVisitante, $tiposPermitidos, true)) {
+            http_response_code(400);
+
+            echo json_encode([
+                "success" => false,
+                "message" => "El tipo de visitante no es válido."
+            ]);
+
+            exit;
+        }
+
+        // =============================================
+        // VALIDAR CELULAR
+        // =============================================
+
+        if (!preg_match("/^9[0-9]{8}$/", $celular)) {
+            http_response_code(400);
+
+            echo json_encode([
+                "success" => false,
+                "message" => "El número de celular debe tener 9 dígitos y comenzar con 9."
+            ]);
+
+            exit;
+        }
+
+        // =============================================
+        // VALIDAR CORREO
+        // =============================================
+
+        if ($correo !== "" && !filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+            http_response_code(400);
+
+            echo json_encode([
+                "success" => false,
+                "message" => "El correo electrónico no es válido."
+            ]);
+
+            exit;
+        }
+
+        // =============================================
+        // VALIDAR DATOS ACADÉMICOS
+        // =============================================
+
+        if ($tipoVisitante === "Estudiante") {
+
+            if ($colegio === "" || $grado === "") {
+                http_response_code(400);
+
+                echo json_encode([
+                    "success" => false,
+                    "message" => "Debes completar el colegio y el grado."
+                ]);
+
+                exit;
+            }
+
+        } else {
+            $colegio = "";
+            $grado = "";
+        }
+
+        // =============================================
+        // VALIDAR ASISTENTES
+        // =============================================
+
+        $asistentesPermitidos = ["1", "2", "3", "4", "5"];
+
+        if (!in_array($asistentes, $asistentesPermitidos, true)) {
+            http_response_code(400);
+
+            echo json_encode([
+                "success" => false,
+                "message" => "La cantidad de asistentes no es válida."
+            ]);
+
+            exit;
+        }
+
+        // =============================================
+        // VALIDAR LONGITUDES
+        // =============================================
+
+        $limites = [
+            "correo" => [$correo, 150],
+            "colegio" => [$colegio, 150],
+            "grado" => [$grado, 50],
+            "departamento" => [$departamento, 100],
+            "provincia" => [$provincia, 100],
+            "distrito" => [$distrito, 100]
+        ];
+
+        foreach ($limites as $campo => $configuracion) {
+
+            [$valor, $maximo] = $configuracion;
+
+            if (mb_strlen($valor) > $maximo) {
+                http_response_code(400);
+
+                echo json_encode([
+                    "success" => false,
+                    "message" => "El campo {$campo} supera el máximo permitido."
+                ]);
+
+                exit;
+            }
+        }
+
+        // =============================================
+        // INSERTAR EN MYSQL
+        // =============================================
+
+        $sql = "INSERT INTO inscripciones (
+            nombre,
+            nombres,
+            apellidos,
+            tipo_visitante,
+            celular,
+            correo,
+            departamento,
+            provincia,
+            colegio,
+            grado,
+            distrito,
+            asistentes,
+            fecha_registro,
+            estado
+        ) VALUES (
+            :nombre,
+            :nombres,
+            :apellidos,
+            :tipo_visitante,
+            :celular,
+            :correo,
+            :departamento,
+            :provincia,
+            :colegio,
+            :grado,
+            :distrito,
+            :asistentes,
+            CURRENT_TIMESTAMP,
+            'Pendiente'
+        )";
+
+        $stmt = $conexion->prepare($sql);
+
+        $stmt->execute([
+            ":nombre" => $nombreCompleto,
+            ":nombres" => $nombres,
+            ":apellidos" => $apellidos,
+            ":tipo_visitante" => $tipoVisitante,
+            ":celular" => $celular,
+            ":correo" => $correo !== "" ? $correo : null,
+            ":departamento" => $departamento !== "" ? $departamento : null,
+            ":provincia" => $provincia !== "" ? $provincia : null,
+            ":colegio" => $colegio !== "" ? $colegio : null,
+            ":grado" => $grado !== "" ? $grado : null,
+            ":distrito" => $distrito,
+            ":asistentes" => $asistentes
+        ]);
+
+        http_response_code(201);
+
+        echo json_encode([
+            "success" => true,
+            "message" => "¡Tu inscripción se registró correctamente!",
+            "id" => $conexion->lastInsertId()
+        ]);
+
+        exit;
+    }
+
+    // =============================================
+    // MÉTODO NO PERMITIDO
+>>>>>>> 97bdd79a15d9856408608ac2501d87467be32ca4
     // =============================================
 
     try {
