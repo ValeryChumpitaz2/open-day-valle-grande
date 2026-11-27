@@ -16,7 +16,7 @@ function AboutEvent() {
             title: 'Conoce nuestro campus',
             description:
                 'Explora nuestras instalaciones, laboratorios y espacios de aprendizaje.',
-            image: '/images/campus.JPG',
+            image: '/images/campus.png',
             alt: 'Instalaciones del campus Valle Grande'
         },
         {
