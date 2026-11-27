@@ -47,7 +47,6 @@ class Database
                 [
                     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-<<<<<<< HEAD
                     PDO::ATTR_EMULATE_PREPARES => false,
                     PDO::ATTR_TIMEOUT => 10
                 ]
@@ -65,19 +64,6 @@ class Database
                 "No se pudo conectar con la base de datos.",
                 0,
                 $e
-=======
-                    PDO::ATTR_EMULATE_PREPARES => false
-                ]
-            );
-
-            return $connection;
-
-        } catch (PDOException $e) {
-            error_log("Error de conexión MySQL: " . $e->getMessage());
-
-            throw new Exception(
-                "No se pudo conectar con la base de datos."
->>>>>>> 97bdd79a15d9856408608ac2501d87467be32ca4
             );
         }
     }
