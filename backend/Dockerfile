@@ -1,7 +1,11 @@
+
 FROM php:8.3-apache
 
-# Instalar extensiones necesarias para MySQL
-RUN docker-php-ext-install pdo pdo_mysql
+# Instalar extensiones necesarias para MySQL y Google Sheets API
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libcurl4-openssl-dev \
+    && docker-php-ext-install pdo pdo_mysql curl \
+    && rm -rf /var/lib/apt/lists/*
 
 # Configurar Apache con un único módulo MPM
 RUN find /etc/apache2/mods-enabled -maxdepth 1 \
@@ -16,12 +20,8 @@ WORKDIR /var/www/html
 
 # Copiar los archivos del backend
 COPY . /var/www/html/
-# DIAGNÓSTICO DEL ARCHIVO PHP
-RUN echo "===== PRIMEROS BYTES DE DASHBOARD.PHP =====" \
-    && od -An -tx1 -N16 /var/www/html/dashboard.php \
-    && echo "===== SINTAXIS PHP =====" \
-    && php -l /var/www/html/dashboard.php
-# NUEVO: eliminar BOM de todos los archivos PHP
+
+# Eliminar BOM de archivos PHP
 RUN find /var/www/html -type f -name "*.php" \
     -exec sed -i '1s/^\xEF\xBB\xBF//' {} +
 
